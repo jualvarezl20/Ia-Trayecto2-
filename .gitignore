@@ -1,0 +1,23 @@
+# Variables de entorno (SECRETO)
+.env
+.env.local
+.env*.local
+
+# Node modules
+node_modules/
+package-lock.json
+npm-debug.log
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Output
+dist/
+build/

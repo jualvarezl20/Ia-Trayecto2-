@@ -1,0 +1,22 @@
+{
+  "name": "asistente-riwi",
+  "version": "1.0.0",
+  "description": "Asistente académico con IA generativa",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "riwi",
+    "asistente",
+    "ia"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "groq-sdk": "^0.7.0"
+  }
+}

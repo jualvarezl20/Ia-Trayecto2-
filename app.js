@@ -337,11 +337,11 @@ function appendErrorBubble(type, originalQuery) {
   scrollToBottom();
 }
 
-// --- Lógica de búsqueda simulada ---
-function findResponse(query) {
+// --- Lógica: Llamar a la API con Groq ---
+async function findResponse(query) {
   const normalized = normalizeText(query);
 
-  // Verificar alto impacto
+  // Verificar alto impacto (aún controlar localmente)
   if (requiereHumano(query)) {
     return { status: 'alto-impacto' };
   }
@@ -353,28 +353,36 @@ function findResponse(query) {
     return { status: 'sensitive' };
   }
 
-  let bestMatch = null;
-  let bestScore = 0;
+  try {
+    // Llamar al servidor local que hace la petición a Groq
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ pregunta: query })
+    });
 
-  for (const item of KNOWLEDGE_BASE) {
-    const score = item.keywords.reduce((acc, kw) => {
-      return normalized.includes(normalizeText(kw)) ? acc + 1 : acc;
-    }, 0);
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMatch = item;
+    if (!response.ok) {
+      return { status: 'error', message: 'Error al conectar con la IA' };
     }
-  }
 
-  if (bestMatch && bestScore > 0) {
-    return { status: 'found', entry: bestMatch };
-  }
+    const data = await response.json();
 
-  return { status: 'not_found' };
+    return {
+      status: 'found',
+      entry: {
+        answer: data.respuesta,
+        source: data.fuente
+      }
+    };
+  } catch (error) {
+    console.error('Error:', error);
+    return { status: 'error', message: 'No pude conectar con el servidor' };
+  }
 }
 
-function handleUserQuery(rawText) {
+async function handleUserQuery(rawText) {
   const text = rawText.trim();
   if (!text || isThinking) return;
 
@@ -390,10 +398,11 @@ function handleUserQuery(rawText) {
   updateStatusIndicator('loading');
   const loadingEl = appendLoadingBubble();
 
-  // Simulación del tiempo de respuesta de un modelo
-  setTimeout(() => {
+  try {
+    // Esperar la respuesta de la API (Groq)
+    const result = await findResponse(protegido);
+
     loadingEl.remove();
-    const result = findResponse(protegido); // Procesar versión protegida
 
     if (result.status === 'found') {
       appendAssistantAnswer(result.entry, tieneDatosPersonales);
@@ -401,15 +410,23 @@ function handleUserQuery(rawText) {
     } else if (result.status === 'alto-impacto' || result.status === 'sensitive') {
       appendErrorBubble('alto-impacto', text);
       updateStatusIndicator('error');
+    } else if (result.status === 'error') {
+      appendErrorBubble('error', text);
+      updateStatusIndicator('error');
     } else {
       appendErrorBubble('not_found', text);
       updateStatusIndicator('error');
     }
+  } catch (error) {
+    console.error('Error al procesar la pregunta:', error);
+    loadingEl.remove();
+    appendErrorBubble('error', text);
+    updateStatusIndicator('error');
+  }
 
-    isThinking = false;
-    sendBtn.disabled = false;
-    questionInput.focus();
-  }, 950);
+  isThinking = false;
+  sendBtn.disabled = false;
+  questionInput.focus();
 }
 
 // --- Reiniciar a estado vacío ---
