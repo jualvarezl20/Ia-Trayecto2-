@@ -142,24 +142,50 @@
 
       </section>
 
-      <!-- Formulario de pregunta -->
+      <!-- Formulario de pregunta (compositor estilo chat comercial) -->
       <footer class="p-4 bg-white border-t border-[#eeecff]">
-        <form id="chat-form" class="max-w-3xl mx-auto flex items-center gap-2.5">
-          <input
-            id="question-input"
-            type="text"
-            autocomplete="off"
-            placeholder="Ej: ¿Qué estados debe tener la maqueta de UX?"
-            aria-label="Escribe tu pregunta académica"
-            class="flex-1 px-4 py-3 rounded-xl border border-[#dcd7ff] bg-[#fcfbff] text-sm text-[#181e4b] placeholder-[#8c90b0] focus:outline-none focus:ring-2 focus:ring-[#5d44ff] focus:bg-white transition"
-            required
-          >
-          <button
-            id="send-btn"
-            type="submit"
-            class="px-5 py-3 rounded-xl bg-[#5d44ff] hover:bg-[#4b33e8] disabled:opacity-50 text-white text-sm font-bold transition cursor-pointer shadow-sm">
-            Enviar
-          </button>
+        <form id="chat-form" class="max-w-3xl mx-auto rounded-2xl border border-[#dcd7ff] bg-[#fcfbff] focus-within:ring-2 focus-within:ring-[#5d44ff] focus-within:bg-white transition shadow-xs">
+          <div class="flex items-center gap-2.5 p-2 pl-4">
+            <input
+              id="question-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Ej: ¿Qué estados debe tener la maqueta de UX?"
+              aria-label="Escribe tu pregunta académica"
+              class="flex-1 py-2 bg-transparent text-sm text-[#181e4b] placeholder-[#8c90b0] focus:outline-none"
+              required
+            >
+            <button
+              id="send-btn"
+              type="submit"
+              class="px-5 py-2.5 rounded-xl bg-[#5d44ff] hover:bg-[#4b33e8] disabled:opacity-50 text-white text-sm font-bold transition cursor-pointer shadow-sm">
+              Enviar
+            </button>
+          </div>
+
+          <!-- Barra inferior: selector de modelo -->
+          <div class="flex items-center justify-between gap-2 px-2 pb-2">
+            <div class="relative" id="model-dropdown">
+              <button type="button" id="model-dropdown-btn"
+                aria-haspopup="listbox" aria-expanded="false" aria-label="Elegir modelo de IA"
+                class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#4b4f74] hover:bg-[#efecff] hover:text-[#181e4b] transition cursor-pointer">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#5d44ff]"></span>
+                <span id="active-model-label">Cargando modelos…</span>
+                <svg class="w-3.5 h-3.5 transition-transform" id="model-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
+                </svg>
+              </button>
+
+              <!-- Menú (se abre hacia arriba) -->
+              <div id="model-menu" role="listbox" aria-label="Modelos de IA disponibles"
+                class="hidden absolute bottom-full left-0 mb-2 w-72 bg-white border border-[#e7e4ff] rounded-xl shadow-xl p-1.5 z-40 modal-pop">
+                <p class="px-2.5 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#64688a]">Modelo de IA</p>
+                <div id="model-options" class="space-y-0.5 max-h-80 overflow-y-auto"></div>
+              </div>
+            </div>
+
+            <p class="text-[11px] text-[#8c90b0] pr-1 hidden sm:block">Cada modelo puede responder distinto · verifica la fuente</p>
+          </div>
         </form>
       </footer>
 

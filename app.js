@@ -1,50 +1,5 @@
-// Base de conocimiento simulada (en Semana 4 esto vendrá de documentos reales con RAG)
-const KNOWLEDGE_BASE = [
-  {
-    keywords: ['semana 1', 'entregar', 'evidencia', 'maqueta', 'taller', 'ux'],
-    answer:
-      'En la Semana 1 debes entregar una maqueta navegable y el flujo de interacción de tu caso de uso. No requiere IA conectada todavía, pero sí los 4 estados: vacío, cargando, respuesta con fuente y error honesto.',
-    source: {
-      title: 'Guía Semana 1 · Taller UX para IA',
-      section: 'Tu ruta · Evidencia de aprendizaje',
-      excerpt:
-        '«Lo que lograrás: traducir un caso de uso de IA en una experiencia de usuario concreta y una primera propuesta de interfaz. Evidencia: maqueta navegable y flujo de interacción.»'
-    }
-  },
-  {
-    keywords: ['clan', 'sesion', 'sesión', 'antes', 'durante', 'despues', 'después', 'horario'],
-    answer:
-      'La semana se vive en 3 momentos: Antes (llegas con el contexto pregrabado), Durante (1 hora de trabajo práctico con tu clan) y Después (consolidas lo aprendido y preparas la entrega).',
-    source: {
-      title: 'Metodología del Módulo · Riwi',
-      section: 'Así se vive la semana',
-      excerpt:
-        '«Pregrabado + 1 h/clan. Antes: llega con el contexto. Durante: la sesión con tu clan. Después: consolida.»'
-    }
-  },
-  {
-    keywords: ['estado', 'estados', 'error', 'fuente', 'aviso', 'coach', 'humano'],
-    answer:
-      'Toda interfaz de IA responsable debe mostrar 4 estados (vacío, cargando, respuesta con fuente y error), mantener visible el aviso de límites y ofrecer un botón para hablar con un coach en temas delicados.',
-    source: {
-      title: 'Ideas clave · Diseño de apps con IA',
-      section: 'Transparencia y control humano',
-      excerpt:
-        '«La fuente visible cambia el "confía en mí" por el "compruébalo tú". Aviso de límites y control humano: el botón "Hablar con un coach" da la salida.»'
-    }
-  },
-  {
-    keywords: ['probar', 'equipo', 'test', 'prueba', 'validar'],
-    answer:
-      'Para validar tu maqueta con otro equipo, dales una tarea concreta, obsérvalos sin ayudarlos, anota en qué parte dudan, corrige la interfaz y vuelve a probar.',
-    source: {
-      title: 'Ideas clave · Validación UX',
-      section: 'Pruebas con usuarios',
-      excerpt:
-        '«Probar con otro equipo: una tarea concreta, observar sin ayudar, anotar dónde dudan, corregir y volver a probar.»'
-    }
-  }
-];
+// La base de conocimiento vive en el servidor (knowledge.js): ahí se eligen
+// las fuentes que se le pasan al modelo para que responda solo con ellas.
 
 // Palabras clave de temas delicados que siempre deben ir a una persona
 const SENSITIVE_KEYWORDS = [
@@ -95,6 +50,125 @@ const consentCheckbox = document.getElementById('consent-checkbox');
 const acceptConsentBtn = document.getElementById('accept-consent-btn');
 
 let isThinking = false;
+
+// --- Selector de modelos (desplegable bajo el cuadro de texto) ---
+const modelDropdown = document.getElementById('model-dropdown');
+const modelDropdownBtn = document.getElementById('model-dropdown-btn');
+const modelDropdownChevron = document.getElementById('model-dropdown-chevron');
+const modelMenu = document.getElementById('model-menu');
+const modelOptions = document.getElementById('model-options');
+const activeModelLabel = document.getElementById('active-model-label');
+let modelos = [];
+let modeloActivo = null;
+let avisoModelos = null;
+
+async function cargarModelos() {
+  try {
+    const resp = await fetch('/api/models');
+    const data = await resp.json();
+    modelos = data.modelos;
+    avisoModelos = data.avisoOpenRouter || null;
+
+    const guardado = localStorage.getItem('modeloActivo');
+    const candidato = [guardado, data.porDefecto]
+      .map((id) => modelos.find((m) => m.id === id && m.disponible))
+      .find(Boolean) || modelos.find((m) => m.disponible);
+
+    modeloActivo = candidato ? candidato.id : null;
+    renderModelOptions();
+  } catch (error) {
+    console.error('No pude cargar los modelos:', error);
+    activeModelLabel.textContent = 'Modelos no disponibles';
+  }
+}
+
+function renderModelOptions() {
+  modelOptions.innerHTML = '';
+  let grupoActual = null;
+
+  if (avisoModelos) {
+    const aviso = document.createElement('p');
+    aviso.className = 'mx-2.5 my-1 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900';
+    aviso.textContent = `⚠️ ${avisoModelos}`;
+    modelOptions.appendChild(aviso);
+  }
+
+  modelos.forEach((m) => {
+    // Encabezado de grupo (OpenRouter · gratis / Groq · gratis)
+    if (m.grupo && m.grupo !== grupoActual) {
+      grupoActual = m.grupo;
+      const encabezado = document.createElement('p');
+      encabezado.className = 'px-2.5 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[#8c90b0]';
+      encabezado.textContent = m.grupo;
+      modelOptions.appendChild(encabezado);
+    }
+
+    const seleccionado = m.id === modeloActivo;
+    const opt = document.createElement('button');
+    opt.type = 'button';
+    opt.setAttribute('role', 'option');
+    opt.setAttribute('aria-selected', String(seleccionado));
+    opt.disabled = !m.disponible;
+    opt.className = [
+      'w-full text-left px-2.5 py-2 rounded-lg flex items-start justify-between gap-3 transition',
+      seleccionado ? 'bg-[#f2f0ff]' : 'hover:bg-[#f8f7ff]',
+      m.disponible ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
+    ].join(' ');
+
+    const texto = document.createElement('span');
+    const nombre = document.createElement('span');
+    nombre.className = 'block text-sm font-medium text-[#181e4b]';
+    nombre.textContent = m.label;
+    const desc = document.createElement('span');
+    desc.className = 'block text-[11px] text-[#64688a]';
+    desc.textContent = m.disponible ? m.descripcion : 'No disponible: falta la API key en el servidor';
+    texto.append(nombre, desc);
+    opt.appendChild(texto);
+
+    if (seleccionado) {
+      const check = document.createElement('span');
+      check.className = 'text-[#5d44ff] text-sm font-bold mt-0.5';
+      check.textContent = '✓';
+      opt.appendChild(check);
+    }
+
+    opt.addEventListener('click', () => seleccionarModelo(m.id));
+    modelOptions.appendChild(opt);
+  });
+
+  const activo = modelos.find((m) => m.id === modeloActivo);
+  activeModelLabel.textContent = activo ? activo.label : 'Sin modelo disponible';
+}
+
+function abrirMenuModelos() {
+  modelMenu.classList.remove('hidden');
+  modelDropdownBtn.setAttribute('aria-expanded', 'true');
+  modelDropdownChevron.classList.add('rotate-180');
+}
+
+function cerrarMenuModelos() {
+  modelMenu.classList.add('hidden');
+  modelDropdownBtn.setAttribute('aria-expanded', 'false');
+  modelDropdownChevron.classList.remove('rotate-180');
+}
+
+function seleccionarModelo(id) {
+  if (isThinking) return;
+  modeloActivo = id;
+  localStorage.setItem('modeloActivo', id);
+  renderModelOptions();
+  cerrarMenuModelos();
+  questionInput.focus();
+}
+
+modelDropdownBtn.addEventListener('click', () => {
+  if (modelMenu.classList.contains('hidden')) abrirMenuModelos();
+  else cerrarMenuModelos();
+});
+
+document.addEventListener('click', (e) => {
+  if (!modelDropdown.contains(e.target)) cerrarMenuModelos();
+});
 
 // --- Utilidades ---
 function normalizeText(text) {
@@ -162,6 +236,9 @@ function updateStatusIndicator(state) {
     empty: { text: 'Listo para consultar', color: '#5d44ff' },
     loading: { text: 'Pensando…', color: '#f59e0b' },
     answer: { text: 'Respuesta con fuente', color: '#10b981' },
+    general: { text: 'Respuesta sin fuente', color: '#64688a' },
+    related: { text: 'Contenido relacionado', color: '#3b82f6' },
+    offtopic: { text: 'Fuera de tema', color: '#64688a' },
     error: { text: 'Requiere coach', color: '#ef4444' }
   };
 
@@ -177,6 +254,28 @@ function updateStatusIndicator(state) {
 }
 
 // --- Renderizado de burbujas ---
+// Chips con preguntas que la base de conocimiento SÍ puede responder
+function crearSugerencias(lista, titulo) {
+  const box = document.createElement('div');
+  box.className = 'space-y-1.5';
+  const label = document.createElement('p');
+  label.className = 'text-xs font-bold text-[#64688a]';
+  label.textContent = titulo;
+  const chips = document.createElement('div');
+  chips.className = 'flex flex-wrap gap-1.5';
+  lista.forEach((pregunta) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className =
+      'px-2.5 py-1.5 rounded-lg bg-white border border-[#e3dfff] hover:border-[#5d44ff] text-xs text-[#181e4b] transition cursor-pointer text-left';
+    chip.textContent = pregunta;
+    chip.addEventListener('click', () => handleUserQuery(pregunta));
+    chips.appendChild(chip);
+  });
+  box.append(label, chips);
+  return box;
+}
+
 function appendUserMessage(text) {
   showMessagesContainer();
   const wrapper = document.createElement('div');
@@ -216,7 +315,7 @@ function appendLoadingBubble() {
 
 function appendAssistantAnswer(entry, datosProtegidos = false) {
   const wrapper = document.createElement('div');
-  wrapper.className = 'flex justify-start msg-enter space-y-2';
+  wrapper.className = 'flex flex-col items-start msg-enter space-y-2';
 
   // Aviso de privacidad si se detectaron datos personales
   if (datosProtegidos) {
@@ -232,61 +331,173 @@ function appendAssistantAnswer(entry, datosProtegidos = false) {
     'max-w-[90%] sm:max-w-[80%] bg-white border border-[#e3dfff] text-[#181e4b] px-4 py-3.5 rounded-2xl rounded-bl-sm text-sm leading-relaxed shadow-xs space-y-3';
 
   const answerText = document.createElement('p');
+  answerText.className = 'whitespace-pre-line';
   answerText.textContent = entry.answer;
 
-  // Regla aplicada
+  const conFuente = entry.fuentes.length > 0;
+
+  // Regla aplicada: solo dice "guía oficial" si la respuesta salió de una fuente real
   const ruleBox = document.createElement('div');
   ruleBox.className = 'text-xs text-[#64688a] italic border-l-2 border-[#dcd7ff] pl-2 py-1';
-  ruleBox.textContent = '📋 Regla aplicada: respuesta basada en guía oficial verificada';
+  ruleBox.textContent = entry.regla
+    ? entry.regla
+    : !conFuente
+    ? '📋 Regla aplicada: saludo con texto fijo, sin generación de IA'
+    : entry.modo === 'extractiva'
+      ? '📋 Regla aplicada: texto literal de la guía oficial (la redacción de la IA no superó la verificación anti-invención)'
+      : '📋 Regla aplicada: respuesta redactada solo con la guía oficial y verificada contra las fuentes';
 
   const sourceBox = document.createElement('div');
-  sourceBox.className = 'pt-2.5 border-t border-[#eeecff] flex flex-wrap items-center justify-between gap-2';
+  sourceBox.className = 'pt-2.5 border-t border-[#eeecff] space-y-1.5';
 
-  const sourceLabel = document.createElement('span');
-  sourceLabel.className = 'text-xs text-[#64688a]';
-  sourceLabel.textContent = `Fuente: ${entry.source.title}`;
+  if (conFuente) {
+    entry.fuentes.forEach((fuente) => {
+      const fila = document.createElement('div');
+      fila.className = 'flex flex-wrap items-center justify-between gap-2';
 
-  const sourceBtn = document.createElement('button');
-  sourceBtn.type = 'button';
-  sourceBtn.className =
-    'text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer flex items-center gap-1';
-  sourceBtn.textContent = 'Comprobar fuente →';
-  sourceBtn.addEventListener('click', () => openSourceModal(entry.source));
+      const sourceLabel = document.createElement('span');
+      sourceLabel.className = 'text-xs text-[#64688a]';
+      sourceLabel.textContent = `Fuente: ${fuente.title}`;
 
-  sourceBox.appendChild(sourceLabel);
-  sourceBox.appendChild(sourceBtn);
+      const sourceBtn = document.createElement('button');
+      sourceBtn.type = 'button';
+      sourceBtn.className =
+        'text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer flex items-center gap-1';
+      sourceBtn.textContent = 'Comprobar fuente →';
+      sourceBtn.addEventListener('click', () => openSourceModal(fuente));
+
+      fila.append(sourceLabel, sourceBtn);
+      sourceBox.appendChild(fila);
+    });
+  }
+
+  if (conFuente) {
+    const modelLabel = document.createElement('p');
+    modelLabel.className = 'text-[11px] text-[#8c90b0]';
+    modelLabel.textContent = entry.modo === 'extractiva'
+      ? 'Texto literal de la guía oficial'
+      : `Redactado por ${entry.modelo.label} · ${entry.modelo.model}`;
+    sourceBox.appendChild(modelLabel);
+  }
+
   card.appendChild(answerText);
+  if (entry.sugerencias && entry.sugerencias.length) {
+    card.appendChild(crearSugerencias(entry.sugerencias, 'Preguntas que puedo responder:'));
+  }
   card.appendChild(ruleBox);
   card.appendChild(sourceBox);
   wrapper.appendChild(card);
 
-  // Aviso de divulgación de IA
+  // Aviso de divulgación de IA (con o sin fuentes)
   const disclaimerBox = document.createElement('div');
   disclaimerBox.className =
     'max-w-[90%] sm:max-w-[80%] bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900';
-  disclaimerBox.innerHTML = aviso([entry.source]);
+  disclaimerBox.textContent = conFuente
+    ? aviso(entry.fuentes)
+    : '💬 Mensaje fijo del asistente (no generado por IA). Para dudas fuera de su alcance, habla con un coach.';
   wrapper.appendChild(disclaimerBox);
 
   messagesList.appendChild(wrapper);
   scrollToBottom();
 }
 
-function appendErrorBubble(type, originalQuery) {
+// Pregunta vaga o sin respuesta exacta: textos oficiales relacionados, literales
+function appendRelatedAnswer(relacionadas, pregunta, datosProtegidos = false) {
   const wrapper = document.createElement('div');
-  wrapper.className = 'flex justify-start msg-enter space-y-2';
+  wrapper.className = 'flex flex-col items-start msg-enter space-y-2';
+
+  if (datosProtegidos) {
+    const privacyNotice = document.createElement('div');
+    privacyNotice.className =
+      'max-w-[90%] sm:max-w-[80%] bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-xs text-blue-900';
+    privacyNotice.innerHTML = `<span class="font-bold">🔒 Privacidad (Ley 1581):</span> ocultamos datos personales de tu mensaje antes de procesarlo.`;
+    wrapper.appendChild(privacyNotice);
+  }
+
+  const card = document.createElement('div');
+  card.className =
+    'max-w-[90%] sm:max-w-[80%] bg-white border border-[#e3dfff] text-[#181e4b] px-4 py-3.5 rounded-2xl rounded-bl-sm text-sm leading-relaxed shadow-xs space-y-3';
+
+  const intro = document.createElement('p');
+  intro.textContent = `No tengo una respuesta exacta para «${pregunta}», pero esto de la guía oficial está relacionado:`;
+  card.appendChild(intro);
+
+  relacionadas.forEach((item) => {
+    const bloque = document.createElement('div');
+    bloque.className = 'bg-[#f8f7ff] border border-[#eeecff] rounded-xl p-3 space-y-2';
+
+    const titulo = document.createElement('p');
+    titulo.className = 'text-xs font-bold text-[#5d44ff]';
+    titulo.textContent = item.source.title;
+
+    const texto = document.createElement('p');
+    texto.className = 'text-sm text-[#323761]';
+    texto.textContent = item.texto;
+
+    const acciones = document.createElement('div');
+    acciones.className = 'flex flex-wrap items-center justify-between gap-2';
+
+    const preguntarBtn = document.createElement('button');
+    preguntarBtn.type = 'button';
+    preguntarBtn.className =
+      'px-2.5 py-1 rounded-lg bg-white border border-[#e3dfff] hover:border-[#5d44ff] text-xs text-[#181e4b] transition cursor-pointer text-left';
+    preguntarBtn.textContent = `Preguntar: ${item.pregunta}`;
+    preguntarBtn.addEventListener('click', () => handleUserQuery(item.pregunta));
+
+    const fuenteBtn = document.createElement('button');
+    fuenteBtn.type = 'button';
+    fuenteBtn.className = 'text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer';
+    fuenteBtn.textContent = 'Comprobar fuente →';
+    fuenteBtn.addEventListener('click', () => openSourceModal(item.source));
+
+    acciones.append(preguntarBtn, fuenteBtn);
+    bloque.append(titulo, texto, acciones);
+    card.appendChild(bloque);
+  });
+
+  const ruleBox = document.createElement('div');
+  ruleBox.className = 'text-xs text-[#64688a] italic border-l-2 border-[#dcd7ff] pl-2 py-1';
+  ruleBox.textContent =
+    '📋 Regla aplicada: pregunta sin respuesta exacta → se muestran textos oficiales relacionados, copiados literalmente (la IA solo eligió cuáles mostrar)';
+  card.appendChild(ruleBox);
+  wrapper.appendChild(card);
+
+  const disclaimerBox = document.createElement('div');
+  disclaimerBox.className =
+    'max-w-[90%] sm:max-w-[80%] bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900';
+  disclaimerBox.textContent =
+    '📚 Estos textos vienen tal cual de la guía oficial. Si no resuelven tu duda, reformula la pregunta o habla con un coach.';
+  wrapper.appendChild(disclaimerBox);
+
+  messagesList.appendChild(wrapper);
+  scrollToBottom();
+}
+
+function appendErrorBubble(type, originalQuery, detalle = '', sugerenciasLista = []) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'flex flex-col items-start msg-enter space-y-2';
 
   const isSensitive = type === 'sensitive' || type === 'alto-impacto';
+  const isModelError = type === 'error';
+  const modeloLabel = (modelos.find((m) => m.id === modeloActivo) || {}).label || 'El modelo';
+
   const title = isSensitive
     ? 'Este tema requiere atención humana'
-    : 'No encontré una fuente verificada para responder esto';
+    : isModelError
+      ? `${modeloLabel} no pudo responder`
+      : 'No encontré una fuente verificada para responder esto';
 
   const description = isSensitive
     ? 'Los temas sobre salud, notas, permisos, dinero o permanencia requieren revisión con un coach. Así cuidamos tus datos y garantizamos respuestas precisas.'
-    : 'Prefiero ser honesto antes que inventar una respuesta. Revisa la pregunta o consulta directamente con un coach del clan.';
+    : isModelError
+      ? `${detalle || 'No pude conectar con el servidor.'} Prueba con otro modelo desde el selector de abajo o consulta con un coach del clan.`
+      : 'Prefiero ser honesto antes que inventar una respuesta. Revisa la pregunta o consulta directamente con un coach del clan.';
 
   const ruleText = isSensitive
     ? '📋 Regla aplicada: tema de alto impacto → derivación obligatoria a persona'
-    : '📋 Regla aplicada: sin fuente verificada en la base de conocimiento';
+    : isModelError
+      ? '📋 Regla aplicada: fallo técnico → se informa con honestidad, sin inventar respuesta'
+      : '📋 Regla aplicada: sin fuente verificada en la base de conocimiento';
 
   const card = document.createElement('div');
   card.className =
@@ -321,15 +532,23 @@ function appendErrorBubble(type, originalQuery) {
     retryBtn.type = 'button';
     retryBtn.className =
       'px-3.5 py-2 rounded-xl bg-white border border-rose-200 hover:bg-rose-100/60 text-rose-900 text-xs font-medium transition cursor-pointer';
-    retryBtn.textContent = 'Intentar otra pregunta';
-    retryBtn.addEventListener('click', () => {
-      questionInput.focus();
+    retryBtn.textContent = isModelError ? 'Cambiar de modelo' : 'Intentar otra pregunta';
+    retryBtn.addEventListener('click', (e) => {
+      if (isModelError) {
+        e.stopPropagation();
+        abrirMenuModelos();
+      } else {
+        questionInput.focus();
+      }
     });
     actions.appendChild(retryBtn);
   }
 
   card.appendChild(heading);
   card.appendChild(body);
+  if (sugerenciasLista.length) {
+    card.appendChild(crearSugerencias(sugerenciasLista, 'Sobre esto sí tengo información oficial:'));
+  }
   card.appendChild(rule);
   card.appendChild(actions);
   wrapper.appendChild(card);
@@ -360,20 +579,46 @@ async function findResponse(query) {
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ pregunta: query })
+      body: JSON.stringify({ pregunta: query, modelo: modeloActivo })
     });
 
     if (!response.ok) {
-      return { status: 'error', message: 'Error al conectar con la IA' };
+      const data = await response.json().catch(() => ({}));
+      return { status: 'error', message: data.error || 'Error al conectar con la IA' };
     }
 
     const data = await response.json();
+
+    // El modelo no encontró la respuesta en la guía oficial → error honesto
+    if (data.tipo === 'sin-fuente') {
+      return { status: 'not_found', sugerencias: data.sugerencias || [] };
+    }
+
+    if (data.tipo === 'fuera-de-tema') {
+      return {
+        status: 'offtopic',
+        entry: {
+          answer: data.respuesta,
+          fuentes: [],
+          modelo: data.modelo,
+          sugerencias: data.sugerencias || [],
+          regla: '📋 Regla aplicada: pregunta fuera de tema → se rechaza con amabilidad y se sugiere lo que sí puedo responder'
+        }
+      };
+    }
+
+    if (data.tipo === 'relacionadas') {
+      return { status: 'related', relacionadas: data.relacionadas };
+    }
 
     return {
       status: 'found',
       entry: {
         answer: data.respuesta,
-        source: data.fuente
+        fuentes: data.fuentes,
+        modelo: data.modelo,
+        modo: data.modo,
+        sugerencias: data.sugerencias || []
       }
     };
   } catch (error) {
@@ -406,15 +651,21 @@ async function handleUserQuery(rawText) {
 
     if (result.status === 'found') {
       appendAssistantAnswer(result.entry, tieneDatosPersonales);
-      updateStatusIndicator('answer');
+      updateStatusIndicator(result.entry.fuentes.length ? 'answer' : 'general');
+    } else if (result.status === 'offtopic') {
+      appendAssistantAnswer(result.entry, tieneDatosPersonales);
+      updateStatusIndicator('offtopic');
+    } else if (result.status === 'related') {
+      appendRelatedAnswer(result.relacionadas, text, tieneDatosPersonales);
+      updateStatusIndicator('related');
     } else if (result.status === 'alto-impacto' || result.status === 'sensitive') {
       appendErrorBubble('alto-impacto', text);
       updateStatusIndicator('error');
     } else if (result.status === 'error') {
-      appendErrorBubble('error', text);
+      appendErrorBubble('error', text, result.message);
       updateStatusIndicator('error');
     } else {
-      appendErrorBubble('not_found', text);
+      appendErrorBubble('not_found', text, '', result.sugerencias || []);
       updateStatusIndicator('error');
     }
   } catch (error) {
@@ -538,8 +789,10 @@ document.addEventListener('keydown', (e) => {
     closeSourceModal();
     closeCoachModal();
     closeConsentModal();
+    cerrarMenuModelos();
   }
 });
 
 // Estado inicial al cargar
 updateStatusIndicator('empty');
+cargarModelos();

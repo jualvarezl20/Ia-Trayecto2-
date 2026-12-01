@@ -16,6 +16,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@openrouter/sdk": "^1.5.151",
     "dotenv": "^18.0.10",
     "groq-sdk": "^0.7.0"
   }
