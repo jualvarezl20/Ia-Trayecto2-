@@ -33,26 +33,60 @@
             <p class="text-xs text-[#64688a]">Guía académica · Maqueta UX</p>
           </div>
         </div>
-
-        <!-- Indicador de estado en tiempo real (solo lectura) -->
+        <!-- Estado y modelo activo -->
         <div id="status-indicator" class="bg-[#f8f7ff] border border-[#e7e4ff] rounded-xl p-3.5 text-sm space-y-2.5">
-          <p class="text-xs font-bold uppercase tracking-wider text-[#64688a]">
-            Estado
-          </p>
-          <div class="flex items-center gap-2.5">
-            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-[#5d44ff]"></span>
-            <span id="status-text" class="font-medium text-[#181e4b]">Listo para consultar</span>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-bold uppercase tracking-wider text-[#64688a]">Estado</p>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#5d44ff]">En vivo</span>
           </div>
+          <div class="flex items-start gap-2.5">
+            <span id="status-dot" class="w-2.5 h-2.5 mt-1 shrink-0 rounded-full bg-[#5d44ff]" aria-hidden="true"></span>
+            <div class="min-w-0">
+              <p id="status-text" class="font-medium text-[#181e4b]" role="status" aria-live="polite" aria-atomic="true">Listo para consultar</p>
+              <p id="status-description" class="mt-1 text-xs leading-relaxed text-[#64688a]">Elige un tema o escribe tu pregunta.</p>
+            </div>
+          </div>
+          <p class="border-t border-[#e7e4ff] pt-2 text-[11px] text-[#64688a]">
+            <span class="font-medium text-[#4b4f74]">Modelo activo:</span>
+            <span id="sidebar-model-label">Cargando…</span>
+          </p>
         </div>
 
-        <!-- Alcance del asistente -->
-        <div class="bg-[#f8f7ff] border border-[#e7e4ff] rounded-xl p-3.5 text-xs space-y-2">
-          <p class="font-bold text-[#181e4b]">¿En qué te ayudo?</p>
-          <ul class="space-y-1 text-[#4b4f74]">
-            <li>✅ Entregables, rutas y horarios</li>
-            <li>✅ Dudas técnicas del módulo</li>
-            <li>🚫 Permisos, notas o temas personales</li>
-          </ul>
+        <!-- Accesos rápidos con preguntas de ejemplo -->
+        <div class="space-y-2.5">
+          <div>
+            <p class="text-sm font-bold text-[#181e4b]">Explora un tema</p>
+            <p class="mt-0.5 text-xs text-[#64688a]">Elige una pregunta para empezar:</p>
+          </div>
+          <div class="space-y-2">
+            <button type="button" class="sidebar-quick-action" data-question="¿Qué debo entregar en la Semana 1?">
+              <span class="sidebar-quick-icon" aria-hidden="true">📦</span>
+              <span class="min-w-0 flex-1 text-left">
+                <span class="block text-xs font-bold text-[#181e4b]">Entregables</span>
+                <span class="mt-0.5 block text-[11px] text-[#64688a]">Qué presentar en el módulo</span>
+              </span>
+              <span class="text-[#8c90b0]" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="sidebar-quick-action" data-question="¿Cómo funciona la sesión con mi clan?">
+              <span class="sidebar-quick-icon" aria-hidden="true">👥</span>
+              <span class="min-w-0 flex-1 text-left">
+                <span class="block text-xs font-bold text-[#181e4b]">Sesiones y horarios</span>
+                <span class="mt-0.5 block text-[11px] text-[#64688a]">Cómo organizar tu semana</span>
+              </span>
+              <span class="text-[#8c90b0]" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="sidebar-quick-action" data-question="¿Cómo valido mi maqueta con otro equipo?">
+              <span class="sidebar-quick-icon" aria-hidden="true">🧪</span>
+              <span class="min-w-0 flex-1 text-left">
+                <span class="block text-xs font-bold text-[#181e4b]">Dudas técnicas</span>
+                <span class="mt-0.5 block text-[11px] text-[#64688a]">Pruebas y validación UX</span>
+              </span>
+              <span class="text-[#8c90b0]" aria-hidden="true">›</span>
+            </button>
+          </div>
+          <p class="px-1 text-[11px] leading-relaxed text-[#64688a]">
+            Para permisos, notas o temas personales, te orienta un coach.
+          </p>
         </div>
       </div>
 
@@ -192,26 +226,33 @@
     </main>
   </div>
 
-  <!-- MODAL: Comprobar fuente ("compruébalo tú") -->
-  <div id="source-modal" class="hidden fixed inset-0 z-50 bg-[#181e4b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+  <!-- MODAL: Fuente y fragmento de referencia -->
+  <div id="source-modal" role="dialog" aria-modal="true" aria-labelledby="source-modal-title"
+    class="hidden fixed inset-0 z-50 bg-[#181e4b]/45 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#e7e4ff] space-y-4 modal-pop">
       <div class="flex items-start justify-between gap-3">
         <div>
           <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#efecff] text-[#5d44ff] mb-1">
-            Fuente verificable
+            Documento de referencia
           </span>
           <h3 id="source-modal-title" class="font-bold text-lg text-[#181e4b]">Documento oficial</h3>
         </div>
-        <button type="button" id="close-source-modal" class="text-[#64688a] hover:text-[#181e4b] text-xl leading-none cursor-pointer">&times;</button>
+        <button type="button" id="close-source-modal" aria-label="Cerrar fuente"
+          class="text-[#64688a] hover:text-[#181e4b] text-xl leading-none cursor-pointer">&times;</button>
       </div>
-      <div class="bg-[#f8f7ff] border border-[#e7e4ff] rounded-xl p-4 text-sm text-[#323761] leading-relaxed">
+      <div class="bg-[#f8f7ff] border border-[#e7e4ff] rounded-xl p-4 space-y-2">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-[#64688a]">Fragmento de referencia</p>
+        <blockquote class="border-l-2 border-[#5d44ff] pl-3 text-sm text-[#323761] leading-relaxed">
         <p id="source-modal-excerpt"></p>
+        </blockquote>
       </div>
-      <div class="flex items-center justify-between text-xs text-[#64688a]">
-        <span id="source-modal-section"></span>
-        <button type="button" id="confirm-source-modal" class="px-4 py-2 rounded-lg bg-[#5d44ff] text-white font-medium cursor-pointer">
+      <div class="flex flex-col gap-3 text-xs text-[#64688a]">
+        <p><span class="font-bold text-[#4b4f74]">Sección:</span> <span id="source-modal-section"></span></p>
+        <div class="flex justify-end">
+          <button type="button" id="confirm-source-modal" class="px-4 py-2 rounded-lg bg-[#5d44ff] text-white font-medium cursor-pointer">
           Entendido
-        </button>
+          </button>
+        </div>
       </div>
     </div>
   </div>

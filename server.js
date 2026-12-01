@@ -4,7 +4,6 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import url from 'url';
-import { catalogoGratis, validarGratis, preguntarOpenRouter, openRouterConfigurado } from './openrouter.js';
 import {
   filtrarPregunta,
   verificarRespuesta,
@@ -80,30 +79,20 @@ const MODELOS_HUGGINGFACE = {
 
 // Modelo elegido con la matriz del reto (ver Bitacora.md): Qwen 3.8 27B vía Groq.
 const MODELO_ELEGIDO = 'qwen';
-// Modelo gratuito de OpenRouter sugerido para la siguiente prueba (aún sin medir:
-// falta OPENROUTER_API_KEY). Aparece primero en su grupo del selector.
-const MODELO_OPENROUTER_SUGERIDO = 'google/gemma-4-31b-it:free';
-const PREFIJO_OR = 'or:'; // ids del selector: "or:<id de OpenRouter>"
 
 function modeloPorDefecto() {
   if (modeloDisponible(MODELOS[MODELO_ELEGIDO])) return MODELO_ELEGIDO;
-  return openRouterConfigurado() ? PREFIJO_OR + MODELO_OPENROUTER_SUGERIDO : 'groq';
+  return 'groq';
 }
 
-// Devuelve la configuración del modelo pedido (Groq fijo u OpenRouter gratis validado)
-async function resolverModelo(idModelo) {
-  if (idModelo.startsWith(PREFIJO_OR)) {
-    const info = await validarGratis(idModelo.slice(PREFIJO_OR.length));
-    if (!info) return null;
-    return { provider: 'openrouter', model: info.id, label: info.nombre };
-  }
+// Devuelve la configuración del modelo pedido.
+function resolverModelo(idModelo) {
   return MODELOS[idModelo] || null;
 }
 
 function modeloDisponible(m) {
   if (m.provider === 'huggingface') return Boolean(process.env.HF_TOKEN);
   if (m.provider === 'groq') return Boolean(groq);
-  if (m.provider === 'openrouter') return openRouterConfigurado();
   return false;
 }
 
@@ -143,7 +132,6 @@ function quitarRazonamiento(texto) {
 
 // Llama al modelo indicado sin importar el proveedor
 function llamarModelo(config, mensajes, opts) {
-  if (config.provider === 'openrouter') return preguntarOpenRouter(config.model, mensajes, opts);
   return config.provider === 'huggingface'
     ? preguntarHuggingFace(config.model, mensajes, opts)
     : preguntarGroq(config.model, mensajes, opts);
@@ -218,31 +206,8 @@ const server = http.createServer(async (req, res) => {
       disponible: modeloDisponible(m)
     }));
 
-    // Modelos gratuitos de OpenRouter (catálogo actualizado, solo :free con precio 0)
-    let avisoOpenRouter = null;
-    try {
-      const gratis = await catalogoGratis();
-      const orden = (m) => (m.id === MODELO_OPENROUTER_SUGERIDO ? 0 : 1);
-      const ordenados = [...gratis].sort((a, b) => orden(a) - orden(b) || a.nombre.localeCompare(b.nombre));
-      const deOpenRouter = ordenados.map((m) => ({
-        id: PREFIJO_OR + m.id,
-        label: m.nombre,
-        descripcion: `${m.desarrollador} · gratis${m.id === MODELO_OPENROUTER_SUGERIDO ? ' · sugerido (pendiente de probar)' : ''}`,
-        provider: 'openrouter',
-        grupo: 'OpenRouter · gratis (:free)',
-        disponible: openRouterConfigurado()
-      }));
-      // Primero el grupo que se puede usar: OpenRouter si hay clave; si no, Groq
-      if (openRouterConfigurado()) lista.unshift(...deOpenRouter);
-      else lista.push(...deOpenRouter);
-      if (!openRouterConfigurado()) avisoOpenRouter = 'Falta configurar OPENROUTER_API_KEY en el servidor.';
-    } catch (error) {
-      console.warn('No se pudo leer el catálogo de OpenRouter:', error.message);
-      avisoOpenRouter = 'No se pudo consultar el catálogo de OpenRouter.';
-    }
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ modelos: lista, porDefecto: modeloPorDefecto(), avisoOpenRouter }));
+    res.end(JSON.stringify({ modelos: lista, porDefecto: modeloPorDefecto() }));
     return;
   }
 
@@ -279,6 +244,13 @@ const server = http.createServer(async (req, res) => {
   // RUTA: API de chat con Groq
   if (req.method === 'POST' && req.url === '/api/chat') {
     let body = '';
+    let transmisionIniciada = false;
+
+    const enviarEvento = (evento) => {
+      if (!res.destroyed && !res.writableEnded) {
+        res.write(`${JSON.stringify(evento)}\n`);
+      }
+    };
 
     req.on('data', (chunk) => {
       body += chunk.toString();
@@ -299,11 +271,7 @@ const server = http.createServer(async (req, res) => {
 
         if (!config) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            error: idModelo.startsWith(PREFIJO_OR)
-              ? 'Ese modelo no es una variante gratuita (:free) disponible hoy en OpenRouter, así que no se usa. Elige otro del selector.'
-              : `Modelo desconocido: ${idModelo}`
-          }));
+          res.end(JSON.stringify({ error: `Modelo desconocido: ${idModelo}` }));
           return;
         }
 
@@ -313,14 +281,22 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform'
+        });
+        transmisionIniciada = true;
+
+        const informarProgreso = (mensaje) => enviarEvento({ tipo: 'progreso', mensaje });
         const modeloInfo = { id: idModelo, label: config.label, model: config.model };
         const responder = (datos) => {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ modelo: modeloInfo, ...datos }));
+          enviarEvento({ tipo: 'resultado', datos: { modelo: modeloInfo, ...datos } });
+          res.end();
         };
 
         // PASOS 1-2: filtro (búsqueda local + clasificador IA).
         // El clasificador usa el modelo rápido de Groq si está disponible.
+        informarProgreso('Analizando la pregunta y buscando en las fuentes oficiales…');
         const configFiltro = modeloDisponible(MODELOS.groq) ? MODELOS.groq : config;
         const filtro = await filtrarPregunta(pregunta, (msgs, opts) => {
           const extra = { response_format: { type: 'json_object' } };
@@ -379,6 +355,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         // PASO 3: el modelo elegido redacta SOLO con las fuentes filtradas
+        informarProgreso(`Redactando la respuesta con ${config.label}…`);
         const salida = leerSalidaPlantilla(
           await llamarModelo(config, construirMensajes(pregunta, filtro.fuentes)),
           filtro.fuentes
@@ -394,6 +371,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         // PASO 4: verificación. Si no pasa, se usa el texto oficial literal.
+        informarProgreso('Verificando la respuesta con las fuentes…');
         const verificacion = verificarRespuesta(salida.respuesta, filtro.fuentes, pregunta);
         if (!verificacion.ok) {
           console.warn(`Respuesta de ${config.label} descartada (${verificacion.motivo}); se usa texto oficial.`);
@@ -408,11 +386,17 @@ const server = http.createServer(async (req, res) => {
         });
       } catch (error) {
         console.error('Error al llamar al modelo:', error.message);
-        res.writeHead([400, 402, 429].includes(error.status) ? error.status : 502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
+        const detalle = {
           error: error.motivo || 'Error al procesar tu pregunta',
           details: error.message
-        }));
+        };
+        if (transmisionIniciada) {
+          enviarEvento({ tipo: 'error', ...detalle });
+          res.end();
+        } else {
+          res.writeHead([400, 402, 429].includes(error.status) ? error.status : 502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(detalle));
+        }
       }
     });
     return;

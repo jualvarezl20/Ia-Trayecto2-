@@ -26,9 +26,12 @@ const questionInput = document.getElementById('question-input');
 const sendBtn = document.getElementById('send-btn');
 const resetChatBtn = document.getElementById('reset-chat-btn');
 const sidebarCoachBtn = document.getElementById('sidebar-coach-btn');
+const sidebarQuickActions = document.querySelectorAll('.sidebar-quick-action');
 const suggestionChips = document.querySelectorAll('.suggestion-chip');
 const statusDot = document.getElementById('status-dot');
 const statusText = document.getElementById('status-text');
+const statusDescription = document.getElementById('status-description');
+const sidebarModelLabel = document.getElementById('sidebar-model-label');
 
 // Modales
 const sourceModal = document.getElementById('source-modal');
@@ -37,6 +40,7 @@ const sourceModalExcerpt = document.getElementById('source-modal-excerpt');
 const sourceModalSection = document.getElementById('source-modal-section');
 const closeSourceModalBtn = document.getElementById('close-source-modal');
 const confirmSourceModalBtn = document.getElementById('confirm-source-modal');
+let sourceModalTrigger = null;
 
 const coachModal = document.getElementById('coach-modal');
 const coachForm = document.getElementById('coach-form');
@@ -60,14 +64,12 @@ const modelOptions = document.getElementById('model-options');
 const activeModelLabel = document.getElementById('active-model-label');
 let modelos = [];
 let modeloActivo = null;
-let avisoModelos = null;
 
 async function cargarModelos() {
   try {
     const resp = await fetch('/api/models');
     const data = await resp.json();
     modelos = data.modelos;
-    avisoModelos = data.avisoOpenRouter || null;
 
     const guardado = localStorage.getItem('modeloActivo');
     const candidato = [guardado, data.porDefecto]
@@ -79,6 +81,7 @@ async function cargarModelos() {
   } catch (error) {
     console.error('No pude cargar los modelos:', error);
     activeModelLabel.textContent = 'Modelos no disponibles';
+    sidebarModelLabel.textContent = 'Modelos no disponibles';
   }
 }
 
@@ -86,15 +89,8 @@ function renderModelOptions() {
   modelOptions.innerHTML = '';
   let grupoActual = null;
 
-  if (avisoModelos) {
-    const aviso = document.createElement('p');
-    aviso.className = 'mx-2.5 my-1 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900';
-    aviso.textContent = `⚠️ ${avisoModelos}`;
-    modelOptions.appendChild(aviso);
-  }
-
   modelos.forEach((m) => {
-    // Encabezado de grupo (OpenRouter · gratis / Groq · gratis)
+    // Encabezado de grupo (Groq · gratis)
     if (m.grupo && m.grupo !== grupoActual) {
       grupoActual = m.grupo;
       const encabezado = document.createElement('p');
@@ -138,6 +134,7 @@ function renderModelOptions() {
 
   const activo = modelos.find((m) => m.id === modeloActivo);
   activeModelLabel.textContent = activo ? activo.label : 'Sin modelo disponible';
+  sidebarModelLabel.textContent = activo ? activo.label : 'Sin modelo disponible';
 }
 
 function abrirMenuModelos() {
@@ -210,10 +207,10 @@ function protegerDatos(texto) {
 // Generar aviso de divulgaci\u00f3n (con o sin fuentes)
 function aviso(fuentes) {
   if (!fuentes || fuentes.length === 0) {
-    return '\ud83e\udd16 Respuesta generada con IA sin fuentes: no la uses para decisiones importantes.';
+    return 'Respuesta generada con IA sin fuentes: no la uses para decisiones importantes.';
   }
   const listaFuentes = fuentes.map(f => f.title).join(', ');
-  return `\ud83e\udd16 Respuesta generada con IA a partir de ${fuentes.length} fuente${fuentes.length > 1 ? 's' : ''}: ${listaFuentes}. Verifica los datos importantes.`;
+  return `Respuesta generada con IA a partir de ${fuentes.length} fuente${fuentes.length > 1 ? 's' : ''}: ${listaFuentes}. Verifica los datos importantes.`;
 }
 
 // Detectar si la pregunta requiere intervenci\u00f3n humana (alto impacto)
@@ -231,19 +228,48 @@ function showMessagesContainer() {
   messagesList.classList.remove('hidden');
 }
 
-function updateStatusIndicator(state) {
+function updateStatusIndicator(state, detail = '') {
   const statusConfig = {
-    empty: { text: 'Listo para consultar', color: '#5d44ff' },
-    loading: { text: 'Pensando…', color: '#f59e0b' },
-    answer: { text: 'Respuesta con fuente', color: '#10b981' },
-    general: { text: 'Respuesta sin fuente', color: '#64688a' },
-    related: { text: 'Contenido relacionado', color: '#3b82f6' },
-    offtopic: { text: 'Fuera de tema', color: '#64688a' },
-    error: { text: 'Requiere coach', color: '#ef4444' }
+    empty: {
+      text: 'Listo para consultar',
+      description: 'Elige un tema o escribe tu pregunta.',
+      color: '#5d44ff'
+    },
+    loading: {
+      text: 'Procesando…',
+      description: 'Te contamos cada etapa de la consulta.',
+      color: '#f59e0b'
+    },
+    answer: {
+      text: 'Respuesta con fuente',
+      description: 'La respuesta se contrastó con la guía.',
+      color: '#10b981'
+    },
+    general: {
+      text: 'Respuesta sin fuente',
+      description: 'Revisa la respuesta antes de tomar decisiones.',
+      color: '#64688a'
+    },
+    related: {
+      text: 'Contenido relacionado',
+      description: 'Encontramos información cercana a tu pregunta.',
+      color: '#3b82f6'
+    },
+    offtopic: {
+      text: 'Fuera de tema',
+      description: 'Prueba uno de los temas sugeridos.',
+      color: '#64688a'
+    },
+    error: {
+      text: 'Requiere atención',
+      description: 'Puedes intentar otra vez o hablar con un coach.',
+      color: '#ef4444'
+    }
   };
 
   const config = statusConfig[state] || statusConfig.empty;
-  statusText.textContent = config.text;
+  statusText.textContent = state === 'loading' && detail ? detail : config.text;
+  statusDescription.textContent = config.description;
   statusDot.style.backgroundColor = config.color;
 
   if (state === 'loading') {
@@ -304,13 +330,17 @@ function appendLoadingBubble() {
         <span class="typing-dot"></span>
         <span class="typing-dot"></span>
       </div>
-      <span class="font-medium text-[#4b4770]">Pensando…</span>
+      <span class="font-medium text-[#4b4770]" data-loading-status role="status" aria-live="polite" aria-atomic="true">Conectando con el asistente…</span>
     </div>
   `;
 
   messagesList.appendChild(wrapper);
   scrollToBottom();
   return wrapper;
+}
+
+function updateLoadingBubble(loadingEl, message) {
+  loadingEl.querySelector('[data-loading-status]').textContent = message;
 }
 
 function appendAssistantAnswer(entry, datosProtegidos = false) {
@@ -348,26 +378,41 @@ function appendAssistantAnswer(entry, datosProtegidos = false) {
       : '📋 Regla aplicada: respuesta redactada solo con la guía oficial y verificada contra las fuentes';
 
   const sourceBox = document.createElement('div');
-  sourceBox.className = 'pt-2.5 border-t border-[#eeecff] space-y-1.5';
+  sourceBox.className = 'pt-3 border-t border-[#eeecff] space-y-2';
 
   if (conFuente) {
+    const sourceHeading = document.createElement('p');
+    sourceHeading.className = 'text-xs font-bold text-[#181e4b]';
+    sourceHeading.textContent = `Fuentes oficiales consultadas (${entry.fuentes.length})`;
+    sourceBox.appendChild(sourceHeading);
+
     entry.fuentes.forEach((fuente) => {
-      const fila = document.createElement('div');
-      fila.className = 'flex flex-wrap items-center justify-between gap-2';
+      const sourceCard = document.createElement('div');
+      sourceCard.className = 'rounded-xl border border-[#e7e4ff] bg-[#fbfaff] p-3 space-y-1.5';
+
+      const sourceType = document.createElement('span');
+      sourceType.className = 'inline-flex rounded-full bg-[#efecff] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#5d44ff]';
+      sourceType.textContent = 'Documento de referencia';
 
       const sourceLabel = document.createElement('span');
-      sourceLabel.className = 'text-xs text-[#64688a]';
-      sourceLabel.textContent = `Fuente: ${fuente.title}`;
+      sourceLabel.className = 'block text-xs font-medium text-[#181e4b]';
+      sourceLabel.textContent = fuente.title;
+
+      const sourceSection = document.createElement('span');
+      sourceSection.className = 'block text-[11px] text-[#64688a]';
+      sourceSection.textContent = `Sección: ${fuente.section}`;
 
       const sourceBtn = document.createElement('button');
       sourceBtn.type = 'button';
       sourceBtn.className =
-        'text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer flex items-center gap-1';
-      sourceBtn.textContent = 'Comprobar fuente →';
-      sourceBtn.addEventListener('click', () => openSourceModal(fuente));
+        'pt-1 text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer flex items-center gap-1';
+      sourceBtn.textContent = 'Ver fragmento de referencia →';
+      sourceBtn.setAttribute('aria-haspopup', 'dialog');
+      sourceBtn.setAttribute('aria-label', `Ver fragmento de referencia de ${fuente.title}`);
+      sourceBtn.addEventListener('click', () => openSourceModal(fuente, sourceBtn));
 
-      fila.append(sourceLabel, sourceBtn);
-      sourceBox.appendChild(fila);
+      sourceCard.append(sourceType, sourceLabel, sourceSection, sourceBtn);
+      sourceBox.appendChild(sourceCard);
     });
   }
 
@@ -375,8 +420,8 @@ function appendAssistantAnswer(entry, datosProtegidos = false) {
     const modelLabel = document.createElement('p');
     modelLabel.className = 'text-[11px] text-[#8c90b0]';
     modelLabel.textContent = entry.modo === 'extractiva'
-      ? 'Texto literal de la guía oficial'
-      : `Redactado por ${entry.modelo.label} · ${entry.modelo.model}`;
+      ? 'Respuesta: texto literal de la base de conocimiento.'
+      : `Respuesta: redacción de IA contrastada con las fuentes · ${entry.modelo.label} (${entry.modelo.model})`;
     sourceBox.appendChild(modelLabel);
   }
 
@@ -434,6 +479,10 @@ function appendRelatedAnswer(relacionadas, pregunta, datosProtegidos = false) {
     texto.className = 'text-sm text-[#323761]';
     texto.textContent = item.texto;
 
+    const literalLabel = document.createElement('p');
+    literalLabel.className = 'text-[10px] font-bold uppercase tracking-wide text-[#64688a]';
+    literalLabel.textContent = 'Texto literal de la base de conocimiento';
+
     const acciones = document.createElement('div');
     acciones.className = 'flex flex-wrap items-center justify-between gap-2';
 
@@ -447,11 +496,13 @@ function appendRelatedAnswer(relacionadas, pregunta, datosProtegidos = false) {
     const fuenteBtn = document.createElement('button');
     fuenteBtn.type = 'button';
     fuenteBtn.className = 'text-xs font-bold text-[#5d44ff] hover:underline cursor-pointer';
-    fuenteBtn.textContent = 'Comprobar fuente →';
-    fuenteBtn.addEventListener('click', () => openSourceModal(item.source));
+    fuenteBtn.textContent = 'Ver fragmento de referencia →';
+    fuenteBtn.setAttribute('aria-haspopup', 'dialog');
+    fuenteBtn.setAttribute('aria-label', `Ver fragmento de referencia de ${item.source.title}`);
+    fuenteBtn.addEventListener('click', () => openSourceModal(item.source, fuenteBtn));
 
     acciones.append(preguntarBtn, fuenteBtn);
-    bloque.append(titulo, texto, acciones);
+    bloque.append(titulo, literalLabel, texto, acciones);
     card.appendChild(bloque);
   });
 
@@ -557,7 +608,7 @@ function appendErrorBubble(type, originalQuery, detalle = '', sugerenciasLista =
 }
 
 // --- Lógica: Llamar a la API con Groq ---
-async function findResponse(query) {
+async function findResponse(query, onProgress = () => {}) {
   const normalized = normalizeText(query);
 
   // Verificar alto impacto (aún controlar localmente)
@@ -587,7 +638,56 @@ async function findResponse(query) {
       return { status: 'error', message: data.error || 'Error al conectar con la IA' };
     }
 
-    const data = await response.json();
+    if (!response.body) {
+      return { status: 'error', message: 'El servidor no pudo transmitir el progreso de la respuesta.' };
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let data = null;
+    let errorTransmision = null;
+
+    const procesarEvento = (linea) => {
+      if (!linea.trim()) return;
+      const evento = JSON.parse(linea);
+
+      if (evento.tipo === 'progreso') {
+        if (typeof evento.mensaje !== 'string') {
+          throw new Error('El servidor envió un estado de progreso inválido.');
+        }
+        onProgress(evento.mensaje);
+      } else if (evento.tipo === 'resultado') {
+        if (!evento.datos || typeof evento.datos !== 'object') {
+          throw new Error('El servidor envió un resultado inválido.');
+        }
+        data = evento.datos;
+      } else if (evento.tipo === 'error') {
+        errorTransmision = evento.error || 'Error al procesar tu pregunta';
+      } else {
+        throw new Error('El servidor envió un evento desconocido.');
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+
+      let salto = buffer.indexOf('\n');
+      while (salto !== -1) {
+        procesarEvento(buffer.slice(0, salto));
+        buffer = buffer.slice(salto + 1);
+        salto = buffer.indexOf('\n');
+      }
+
+      if (done) break;
+    }
+
+    if (buffer.trim()) procesarEvento(buffer);
+    if (errorTransmision) return { status: 'error', message: errorTransmision };
+    if (!data) {
+      return { status: 'error', message: 'El servidor terminó sin enviar una respuesta.' };
+    }
 
     // El modelo no encontró la respuesta en la guía oficial → error honesto
     if (data.tipo === 'sin-fuente') {
@@ -633,6 +733,9 @@ async function handleUserQuery(rawText) {
 
   isThinking = true;
   sendBtn.disabled = true;
+  sidebarQuickActions.forEach((action) => {
+    action.disabled = true;
+  });
   questionInput.value = '';
 
   // Proteger datos personales (Ley 1581)
@@ -644,8 +747,10 @@ async function handleUserQuery(rawText) {
   const loadingEl = appendLoadingBubble();
 
   try {
-    // Esperar la respuesta de la API (Groq)
-    const result = await findResponse(protegido);
+    const result = await findResponse(protegido, (message) => {
+      updateLoadingBubble(loadingEl, message);
+      updateStatusIndicator('loading', message);
+    });
 
     loadingEl.remove();
 
@@ -677,7 +782,23 @@ async function handleUserQuery(rawText) {
 
   isThinking = false;
   sendBtn.disabled = false;
+  sidebarQuickActions.forEach((action) => {
+    action.disabled = false;
+  });
   questionInput.focus();
+}
+
+function solicitarConsulta(texto) {
+  const pregunta = texto.trim();
+  if (!pregunta) return;
+
+  if (consentimientoOtorgado) {
+    handleUserQuery(pregunta);
+  } else {
+    questionInput.value = pregunta;
+    questionInput.dataset.pendingQuery = pregunta;
+    openConsentModal();
+  }
 }
 
 // --- Reiniciar a estado vacío ---
@@ -691,15 +812,19 @@ function resetToEmptyState() {
 }
 
 // --- Modales ---
-function openSourceModal(source) {
+function openSourceModal(source, trigger = document.activeElement) {
+  sourceModalTrigger = trigger;
   sourceModalTitle.textContent = source.title;
   sourceModalSection.textContent = source.section;
   sourceModalExcerpt.textContent = source.excerpt;
   sourceModal.classList.remove('hidden');
+  closeSourceModalBtn.focus();
 }
 
 function closeSourceModal() {
   sourceModal.classList.add('hidden');
+  if (sourceModalTrigger instanceof HTMLElement) sourceModalTrigger.focus();
+  sourceModalTrigger = null;
 }
 
 function openCoachModal(prefillReason = '') {
@@ -724,19 +849,18 @@ function closeConsentModal() {
 // --- Eventos ---
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const textoConsulta = questionInput.value;
-  if (consentimientoOtorgado) {
-    handleUserQuery(textoConsulta);
-  } else {
-    openConsentModal();
-    // Guardar para reintentar después del consentimiento
-    questionInput.dataset.pendingQuery = textoConsulta;
-  }
+  solicitarConsulta(questionInput.value);
 });
 
 suggestionChips.forEach((chip) => {
   chip.addEventListener('click', () => {
-    handleUserQuery(chip.dataset.question);
+    solicitarConsulta(chip.dataset.question);
+  });
+});
+
+sidebarQuickActions.forEach((action) => {
+  action.addEventListener('click', () => {
+    solicitarConsulta(action.dataset.question);
   });
 });
 

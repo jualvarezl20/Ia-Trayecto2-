@@ -92,6 +92,49 @@ body {
   animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+#status-indicator {
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.sidebar-quick-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid #e7e4ff;
+  border-radius: 0.75rem;
+  background: #fff;
+  text-align: left;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+
+.sidebar-quick-action:hover:not(:disabled) {
+  border-color: #bcb2ff;
+  background: #fbfaff;
+  transform: translateY(-1px);
+}
+
+.sidebar-quick-action:focus-visible {
+  outline: 2px solid var(--riwi-purple);
+  outline-offset: 2px;
+}
+
+.sidebar-quick-action:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.sidebar-quick-icon {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: #f2f0ff;
+}
+
 @keyframes pulse {
   0%, 100% {
     opacity: 1;

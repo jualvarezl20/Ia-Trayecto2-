@@ -303,7 +303,7 @@ Ejemplo del cálculo para Qwen: 4 × 0,30 + 5 × 0,10 + 5 × 0,10 + 4 × 0,15 + 
 
 **Respaldo:** GPT-OSS 120B (3,50), el mejor en ciencia y legal.
 
-**Arquitectura:** página (`index.html` y `app.js`) → servidor propio (`server.js`, Node) → Groq u OpenRouter → respuesta → interfaz. Las API keys solo existen en el servidor (`.env.local`, ignorado por git).
+**Arquitectura actual:** página (`index.html` y `app.js`) → servidor propio (`server.js`, Node) → Groq → respuesta → interfaz. Las API keys solo existen en el servidor (`.env.local`, ignorado por git).
 
 **Lo que se implementó para el paso 5:**
 - **Cliente de OpenRouter** (`openrouter.js`), con el **SDK oficial** `@openrouter/sdk`:
@@ -311,8 +311,10 @@ Ejemplo del cálculo para Qwen: 4 × 0,30 + 5 × 0,10 + 5 × 0,10 + 4 × 0,15 + 
   - **vuelve a validar esa condición en el backend en cada petición** (un modelo de pago forzado se rechaza con HTTP 400);
   - sin alternativa automática a modelos de pago (no se usa la lista `models` y `allowFallbacks` está en `false`);
   - mensajes claros para modelo no disponible, límite alcanzado, clave inválida y falla de conexión.
-- **Selector de modelos** con dos grupos: "Groq · gratis" y "OpenRouter · gratis (:free)". Si falta la clave de OpenRouter, sus modelos aparecen deshabilitados con un aviso.
-- **Errores de Groq traducidos** a mensajes claros (límite, clave, modelo, conexión). El estado de carga ("Pensando…") ya existía.
+- **Selector actual de modelos:** solo muestra los tres modelos servidos por Groq. OpenRouter queda fuera del flujo de la aplicación; su integración y pruebas son experimentales.
+- **Progreso de respuesta:** el servidor transmite etapas reales de búsqueda, generación y verificación; la interfaz las muestra sin revelar razonamiento interno del modelo.
+- **Errores de Groq traducidos** a mensajes claros (límite, clave, modelo, conexión). El indicador de carga general muestra "Procesando…".
+- **Pruebas automatizadas:** ejecutar `npm test` para verificar búsqueda local, clasificación, fallback y validación de respuestas sin llamar a Groq.
 - **Seguridad:** se descubrió que el servidor **entregaba cualquier archivo, incluido `.env.local` con las API keys** (HTTP 200). Ahora solo sirve `index.html`, `app.js` y `styles.css`; `/.env.local` devuelve 404.
 
 **Prompt utilizado** (adaptado del propuesto; se usó con Claude Code en lugar de Lovable):
