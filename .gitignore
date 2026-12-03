@@ -1,23 +1,11 @@
-# Variables de entorno (SECRETO)
+# Secretos
 .env
 .env.local
-.env*.local
 
-# Node modules
+# Dependencias
 node_modules/
-package-lock.json
-npm-debug.log
 
-# Archivos del sistema
+# Sistema y editor
 .DS_Store
 Thumbs.db
-
-# IDE
 .vscode/
-.idea/
-*.swp
-*.swo
-
-# Output
-dist/
-build/

@@ -1,414 +1,153 @@
+// Servidor del asistente: sirve la página y conecta con Groq.
+// Flujo de /api/chat:
+//   pregunta → ocultar datos → ¿alto impacto? → ¿saludo? → modelo → ¿fuente real? → respuesta
+
 import dotenv from 'dotenv';
 import Groq from 'groq-sdk';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
-import url from 'url';
-import {
-  filtrarPregunta,
-  verificarRespuesta,
-  respuestaExtractiva,
-  sugerencias,
-  formatoRelacionado,
-  construirMensajes,
-  leerSalidaPlantilla,
-  FUERA_DE_TEMA,
-  SALUDO
-} from './filtro.js';
+import { fileURLToPath } from 'url';
+import { protegerDatos, requiereHumano, esSaludo, aviso } from './reglas.js';
+import { construirMensajes, leerSalida, SUGERENCIAS } from './conocimiento.js';
 
-// Cargar .env.local específicamente
-dotenv.config({ path: '.env.local' });
+dotenv.config({ path: '.env.local' }); // la API key vive aquí, solo en el servidor
 
-// 1. INICIALIZAR GROQ (opcional: solo si hay API key)
-const groq = process.env.GROQ_API_KEY
-  ? new Groq({ apiKey: process.env.GROQ_API_KEY })
-  : null;
+const PUERTO = process.env.PORT || 3000;
+const CARPETA_PUBLICA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const groq = process.env.GROQ_API_KEY ? new Groq({ apiKey: process.env.GROQ_API_KEY }) : null;
 
-// 1.1 CATÁLOGO DE MODELOS DISPONIBLES
-// Para cambiar un modelo de Hugging Face, reemplaza `model` por el id que
-// aparece en la página del modelo (huggingface.co/<org>/<modelo>).
-// Debe tener disponible "Inference Providers" en esa página.
-const HF_ROUTER_URL = 'https://router.huggingface.co/v1/chat/completions';
-
-// Modelos activos: todos servidos por Groq (nivel gratuito).
-// Los modelos de Hugging Face quedan listos más abajo pero desactivados,
-// porque la cuenta de HF no tiene créditos (ver REPORTE_MODELOS_HF.md).
+// 1. MODELOS (todos gratis en Groq). El elegido con la matriz de la Semana 3 es Qwen.
 const MODELOS = {
-  groq: {
-    provider: 'groq',
-    model: 'openai/gpt-oss-20b',
-    label: 'GPT-OSS 20B',
-    descripcion: 'OpenAI · rápido, el modelo original del proyecto'
-  },
-  'gpt-oss-120b': {
-    provider: 'groq',
-    model: 'openai/gpt-oss-120b',
-    label: 'GPT-OSS 120B',
-    descripcion: 'OpenAI · más grande, respuestas más completas'
-  },
-  qwen: {
-    provider: 'groq',
-    model: 'qwen/qwen3.8-27b',
-    label: 'Qwen 3.8 27B',
-    descripcion: 'Alibaba · elegido en la matriz del reto'
+  qwen: { id: 'qwen/qwen3.8-27b', nombre: 'Qwen 3.8 27B', nota: 'Alibaba · elegido en la matriz' },
+  'gpt-oss-120b': { id: 'openai/gpt-oss-120b', nombre: 'GPT-OSS 120B', nota: 'OpenAI · respaldo' },
+  'gpt-oss-20b': { id: 'openai/gpt-oss-20b', nombre: 'GPT-OSS 20B', nota: 'OpenAI · el más liviano' }
+};
+const MODELO_POR_DEFECTO = 'qwen';
+
+async function preguntarAlModelo(modelo, pregunta) {
+  const opciones = {
+    model: modelo.id,
+    messages: construirMensajes(pregunta),
+    temperature: 0.2,
+    max_tokens: 1024
+  };
+  // Los GPT-OSS "piensan" antes de responder: razonamiento corto para que no
+  // gasten todos los tokens pensando y dejen la respuesta vacía.
+  if (modelo.id.startsWith('openai/gpt-oss')) opciones.reasoning_effort = 'low';
+
+  const resultado = await groq.chat.completions.create(opciones);
+  return resultado.choices[0].message.content;
+}
+
+// Errores técnicos de Groq → mensajes que una persona entiende
+function traducirError(error) {
+  if (error.status === 401) return 'La API key de Groq no es válida. Revisa GROQ_API_KEY en .env.local.';
+  if (error.status === 429) return 'Se alcanzó el límite gratuito de Groq. Espera un minuto o elige otro modelo.';
+  if (error.status === 400 || error.status === 404) return 'Este modelo no está disponible en Groq ahora. Elige otro.';
+  if (error.status >= 500) return 'Groq tuvo una falla temporal. Intenta de nuevo en unos segundos.';
+  return 'No se pudo conectar con Groq. Revisa tu conexión a internet.';
+}
+
+// 2. LA LÓGICA DEL ASISTENTE (aquí se aplican las reglas de la Semana 2)
+async function responder(preguntaOriginal, idModelo) {
+  // Regla 1 · Privacidad: lo que sigue NUNCA ve los datos personales
+  const { texto: pregunta, encontrados } = protegerDatos(preguntaOriginal);
+  const base = { datosOcultos: encontrados };
+
+  // Regla 2 · Control humano: alto impacto → coach, sin llamar a la IA
+  if (requiereHumano(pregunta)) {
+    return { ...base, tipo: 'coach', regla: 'Tema de alto impacto (salud, notas, permisos, dinero) → lo atiende una persona.' };
   }
+
+  // Saludo → texto fijo, sin IA
+  if (esSaludo(pregunta)) {
+    return {
+      ...base,
+      tipo: 'saludo',
+      respuesta: 'Hola, soy el asistente académico de Riwi. Te ayudo con las entregas, las sesiones con tu clan y el diseño de interfaces con IA responsable.',
+      sugerencias: SUGERENCIAS,
+      regla: 'Saludo → texto fijo, sin generación de IA.'
+    };
+  }
+
+  const modelo = MODELOS[idModelo] || MODELOS[MODELO_POR_DEFECTO];
+  const { respuesta, entrada } = leerSalida(await preguntarAlModelo(modelo, pregunta));
+
+  // El modelo no encontró el dato en las fuentes → error honesto, no se inventa
+  if (!entrada) {
+    return { ...base, tipo: 'sin-fuente', sugerencias: SUGERENCIAS, regla: 'Sin fuente oficial que lo respalde → no se responde.' };
+  }
+
+  // Regla 3 · Divulgación y explicabilidad: fuente + aviso + modelo usado
+  return {
+    ...base,
+    tipo: 'respuesta',
+    respuesta,
+    fuente: entrada.fuente,
+    aviso: aviso([entrada.fuente.titulo]),
+    modelo: modelo.nombre,
+    regla: 'Respuesta redactada solo con la guía oficial.'
+  };
+}
+
+// 3. EL SERVIDOR HTTP
+// Solo estos archivos son públicos: así nunca se entrega .env.local ni el código del servidor.
+const ARCHIVOS_PUBLICOS = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
 
-// Para reactivar Hugging Face (cuando haya créditos), copia estas entradas dentro de MODELOS.
-// eslint-disable-next-line no-unused-vars
-const MODELOS_HUGGINGFACE = {
-  llama: {
-    provider: 'huggingface',
-    model: 'meta-llama/Llama-3.1-8B-Instruct',
-    label: 'Llama 3.1 8B (HF)',
-    descripcion: 'Meta · vía Hugging Face'
-  },
-  'qwen-hf': {
-    provider: 'huggingface',
-    model: 'Qwen/Qwen3-30B-A3B-Instruct-2507',
-    label: 'Qwen 3 30B (HF)',
-    descripcion: 'Alibaba · vía Hugging Face'
-  },
-  deepseek: {
-    provider: 'huggingface',
-    model: 'deepseek-ai/DeepSeek-V3.1',
-    label: 'DeepSeek V3.1 (HF)',
-    descripcion: 'DeepSeek · vía Hugging Face'
-  }
-};
-
-// Modelo elegido con la matriz del reto (ver Bitacora.md): Qwen 3.8 27B vía Groq.
-const MODELO_ELEGIDO = 'qwen';
-
-function modeloPorDefecto() {
-  if (modeloDisponible(MODELOS[MODELO_ELEGIDO])) return MODELO_ELEGIDO;
-  return 'groq';
+function enviarJSON(res, estado, datos) {
+  res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(datos));
 }
 
-// Devuelve la configuración del modelo pedido.
-function resolverModelo(idModelo) {
-  return MODELOS[idModelo] || null;
-}
+const servidor = http.createServer((req, res) => {
+  const ruta = req.url.split('?')[0];
 
-function modeloDisponible(m) {
-  if (m.provider === 'huggingface') return Boolean(process.env.HF_TOKEN);
-  if (m.provider === 'groq') return Boolean(groq);
-  return false;
-}
-
-// Llamada a Hugging Face Inference Providers (API compatible con OpenAI)
-async function preguntarHuggingFace(model, messages, opts = {}) {
-  const resp = await fetch(HF_ROUTER_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.HF_TOKEN}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      max_tokens: opts.max_tokens ?? 1024,
-      temperature: opts.temperature ?? 0.2,
-      ...(opts.extra || {})
-    })
-  });
-
-  if (!resp.ok) {
-    const detalle = await resp.text();
-    const error = new Error(`Hugging Face respondió ${resp.status}: ${detalle}`);
-    error.status = resp.status;
-    error.motivo = traducirErrorHF(resp.status, detalle);
-    throw error;
+  // Lista de modelos para el selector (sin secretos)
+  if (req.method === 'GET' && ruta === '/api/modelos') {
+    const lista = Object.entries(MODELOS).map(([clave, m]) => ({ clave, nombre: m.nombre, nota: m.nota }));
+    return enviarJSON(res, 200, { modelos: lista, porDefecto: MODELO_POR_DEFECTO, listo: Boolean(groq) });
   }
 
-  const data = await resp.json();
-  return quitarRazonamiento(data.choices[0].message.content);
-}
-
-// Algunos modelos (Qwen3, DeepSeek-R1) incluyen su razonamiento en <think>…</think>
-function quitarRazonamiento(texto) {
-  return (texto || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-}
-
-// Llama al modelo indicado sin importar el proveedor
-function llamarModelo(config, mensajes, opts) {
-  return config.provider === 'huggingface'
-    ? preguntarHuggingFace(config.model, mensajes, opts)
-    : preguntarGroq(config.model, mensajes, opts);
-}
-
-// Convierte los errores técnicos de Hugging Face en mensajes entendibles
-function traducirErrorHF(status, detalle) {
-  if (status === 401) return 'El token de Hugging Face no es válido o no tiene permiso de Inference.';
-  if (status === 402) return 'La cuenta de Hugging Face no tiene créditos de Inference Providers.';
-  if (status === 429) return 'Hugging Face limitó las peticiones. Espera un momento e inténtalo de nuevo.';
-  if (detalle.includes('model_not_supported')) return 'Este modelo ya no está disponible en los proveedores de Hugging Face.';
-  return 'Hugging Face no pudo responder en este momento.';
-}
-
-// Convierte los errores de Groq en mensajes claros (límite, modelo, conexión)
-function traducirErrorGroq(error) {
-  const status = error.status;
-  if (status === 401) return 'La API key de Groq no es válida. Revisa GROQ_API_KEY en el servidor.';
-  if (status === 429) return 'Se alcanzó el límite de uso gratuito de Groq para este modelo (tokens por minuto o peticiones por día). Espera un momento o elige otro modelo.';
-  if (status === 404 || status === 400) return 'Este modelo no está disponible en Groq en este momento. Elige otro del selector.';
-  if (status >= 500) return 'Groq tuvo una falla temporal. Intenta de nuevo en unos segundos.';
-  if (!status) return 'No se pudo conectar con Groq. Revisa tu conexión a internet.';
-  return 'Groq no pudo responder en este momento.';
-}
-
-async function preguntarGroq(model, messages, opts = {}) {
-  try {
-    return await preguntarGroqSinTraducir(model, messages, opts);
-  } catch (error) {
-    if (error.motivo) throw error;
-    error.motivo = traducirErrorGroq(error);
-    throw error;
-  }
-}
-
-async function preguntarGroqSinTraducir(model, messages, opts = {}) {
-  const message = await groq.chat.completions.create({
-    messages,
-    model,
-    max_tokens: opts.max_tokens ?? 1024,
-    temperature: opts.temperature ?? 0.2,
-    ...(opts.extra || {})
-  });
-  return quitarRazonamiento(message.choices[0].message.content);
-}
-
-// 2. CONFIGURACIÓN DEL SERVIDOR
-const PORT = process.env.PORT || 3000;
-const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
-
-// 3. CREAR EL SERVIDOR HTTP
-const server = http.createServer(async (req, res) => {
-  // Permitir CORS (importante para que el frontend pueda llamar al backend)
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(200);
-    res.end();
-    return;
-  }
-
-  // RUTA: Lista de modelos para el selector del frontend (sin secretos)
-  if (req.method === 'GET' && req.url === '/api/models') {
-    const lista = Object.entries(MODELOS).map(([id, m]) => ({
-      id,
-      label: m.label,
-      descripcion: m.descripcion,
-      provider: m.provider,
-      grupo: 'Groq · gratis',
-      disponible: modeloDisponible(m)
-    }));
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ modelos: lista, porDefecto: modeloPorDefecto() }));
-    return;
-  }
-
-  // RUTA: Servir archivos estáticos. SOLO los de esta lista: así nunca se
-  // entregan .env.local (las API keys), server.js ni otros archivos internos.
+  // Archivos de la página
   if (req.method === 'GET') {
-    const PUBLICOS = {
-      '/': ['index.html', 'text/html; charset=utf-8'],
-      '/index.html': ['index.html', 'text/html; charset=utf-8'],
-      '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
-      '/styles.css': ['styles.css', 'text/css; charset=utf-8']
-    };
-    const ruta = req.url.split('?')[0];
-    const archivo = PUBLICOS[ruta];
-
-    if (!archivo) {
-      res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end('<h1>404 - Archivo no encontrado</h1>');
-      return;
-    }
-
-    fs.readFile(path.join(__dirname, archivo[0]), (err, data) => {
-      if (err) {
-        res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<h1>500 - Error al leer el archivo</h1>');
-        return;
-      }
+    const archivo = ARCHIVOS_PUBLICOS[ruta];
+    if (!archivo) return enviarJSON(res, 404, { error: 'No encontrado' });
+    return fs.readFile(path.join(CARPETA_PUBLICA, archivo[0]), (error, contenido) => {
+      if (error) return enviarJSON(res, 500, { error: 'No se pudo leer el archivo' });
       res.writeHead(200, { 'Content-Type': archivo[1] });
-      res.end(data);
+      res.end(contenido);
     });
-    return;
   }
 
-  // RUTA: API de chat con Groq
-  if (req.method === 'POST' && req.url === '/api/chat') {
-    let body = '';
-    let transmisionIniciada = false;
-
-    const enviarEvento = (evento) => {
-      if (!res.destroyed && !res.writableEnded) {
-        res.write(`${JSON.stringify(evento)}\n`);
-      }
-    };
-
-    req.on('data', (chunk) => {
-      body += chunk.toString();
-    });
-
+  // Chat
+  if (req.method === 'POST' && ruta === '/api/chat') {
+    let cuerpo = '';
+    req.on('data', (parte) => { cuerpo += parte; });
     req.on('end', async () => {
       try {
-        const { pregunta, modelo } = JSON.parse(body);
+        const { pregunta, modelo } = JSON.parse(cuerpo || '{}');
+        if (typeof pregunta !== 'string' || !pregunta.trim()) return enviarJSON(res, 400, { error: 'La pregunta está vacía.' });
+        if (pregunta.length > 500) return enviarJSON(res, 400, { error: 'La pregunta es muy larga (máximo 500 caracteres).' });
+        if (!groq) return enviarJSON(res, 503, { error: 'Falta GROQ_API_KEY en .env.local.' });
 
-        if (!pregunta) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Pregunta vacía' }));
-          return;
-        }
-
-        const idModelo = modelo || modeloPorDefecto();
-        const config = await resolverModelo(idModelo);
-
-        if (!config) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: `Modelo desconocido: ${idModelo}` }));
-          return;
-        }
-
-        if (!modeloDisponible(config)) {
-          res.writeHead(503, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: `Falta configurar la API key en el servidor para ${config.label}.` }));
-          return;
-        }
-
-        res.writeHead(200, {
-          'Content-Type': 'application/x-ndjson; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform'
-        });
-        transmisionIniciada = true;
-
-        const informarProgreso = (mensaje) => enviarEvento({ tipo: 'progreso', mensaje });
-        const modeloInfo = { id: idModelo, label: config.label, model: config.model };
-        const responder = (datos) => {
-          enviarEvento({ tipo: 'resultado', datos: { modelo: modeloInfo, ...datos } });
-          res.end();
-        };
-
-        // PASOS 1-2: filtro (búsqueda local + clasificador IA).
-        // El clasificador usa el modelo rápido de Groq si está disponible.
-        informarProgreso('Analizando la pregunta y buscando en las fuentes oficiales…');
-        const configFiltro = modeloDisponible(MODELOS.groq) ? MODELOS.groq : config;
-        const filtro = await filtrarPregunta(pregunta, (msgs, opts) => {
-          const extra = { response_format: { type: 'json_object' } };
-          // GPT-OSS razona antes de responder: razonamiento corto para que
-          // no gaste todos los tokens pensando y sí devuelva el JSON
-          if (configFiltro.model.startsWith('openai/gpt-oss')) extra.reasoning_effort = 'low';
-          return llamarModelo(configFiltro, msgs, { ...opts, extra });
-        });
-        const diagnostico = { metodo: filtro.metodo, intencion: filtro.intencion };
-
-        // Saludo: texto fijo (sin IA, cero riesgo de invención) + sugerencias
-        if (filtro.intencion === 'saludo') {
-          return responder({
-            tipo: 'conversacional',
-            respuesta: SALUDO,
-            fuentes: [],
-            sugerencias: sugerencias(filtro.ranking),
-            filtro: diagnostico
-          });
-        }
-
-        // Sin respuesta exacta pero con contenido relacionado → textos oficiales
-        // literales (sin redacción de IA); si no hay nada relacionado → sin fuente
-        const responderSinExacta = (relacionados, motivo) => {
-          if (relacionados.length) {
-            return responder({
-              tipo: 'relacionadas',
-              respuesta: null,
-              relacionadas: relacionados.map(formatoRelacionado),
-              fuentes: relacionados.map((e) => e.source),
-              filtro: { ...diagnostico, motivo }
-            });
-          }
-          return responder({
-            tipo: 'sin-fuente',
-            respuesta: null,
-            fuentes: [],
-            sugerencias: sugerencias(filtro.ranking),
-            filtro: { ...diagnostico, motivo }
-          });
-        };
-
-        // Fuera de tema y sin nada relacionado: rechazo amable (texto fijo) + sugerencias
-        if (filtro.fuentes.length === 0 && filtro.relacionados.length === 0 && filtro.intencion === 'fuera_de_alcance') {
-          return responder({
-            tipo: 'fuera-de-tema',
-            respuesta: FUERA_DE_TEMA,
-            fuentes: [],
-            sugerencias: sugerencias(filtro.ranking),
-            filtro: diagnostico
-          });
-        }
-
-        if (filtro.fuentes.length === 0) {
-          return responderSinExacta(filtro.relacionados, 'sin respuesta exacta en la base');
-        }
-
-        // PASO 3: el modelo elegido redacta SOLO con las fuentes filtradas
-        informarProgreso(`Redactando la respuesta con ${config.label}…`);
-        const salida = leerSalidaPlantilla(
-          await llamarModelo(config, construirMensajes(pregunta, filtro.fuentes)),
-          filtro.fuentes
-        );
-        const formato = { ok: salida.formatoOk, ...salida.detalleFormato };
-
-        // El modelo indica que las fuentes no traen el dato → no se inventa
-        if (salida.sinFuente) {
-          return responderSinExacta(
-            [...filtro.fuentes, ...filtro.relacionados].slice(0, 3),
-            'el modelo indicó que las fuentes no traen el dato'
-          );
-        }
-
-        // PASO 4: verificación. Si no pasa, se usa el texto oficial literal.
-        informarProgreso('Verificando la respuesta con las fuentes…');
-        const verificacion = verificarRespuesta(salida.respuesta, filtro.fuentes, pregunta);
-        if (!verificacion.ok) {
-          console.warn(`Respuesta de ${config.label} descartada (${verificacion.motivo}); se usa texto oficial.`);
-        }
-
-        return responder({
-          tipo: 'fuente',
-          modo: verificacion.ok ? 'generada' : 'extractiva',
-          respuesta: verificacion.ok ? salida.respuesta : respuestaExtractiva(filtro.fuentes),
-          fuentes: filtro.fuentes.map((f) => f.source),
-          filtro: { ...diagnostico, formato, verificacion }
-        });
+        enviarJSON(res, 200, await responder(pregunta.trim(), modelo));
       } catch (error) {
-        console.error('Error al llamar al modelo:', error.message);
-        const detalle = {
-          error: error.motivo || 'Error al procesar tu pregunta',
-          details: error.message
-        };
-        if (transmisionIniciada) {
-          enviarEvento({ tipo: 'error', ...detalle });
-          res.end();
-        } else {
-          res.writeHead([400, 402, 429].includes(error.status) ? error.status : 502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(detalle));
-        }
+        console.error('Error en /api/chat:', error.message);
+        enviarJSON(res, 502, { error: error instanceof SyntaxError ? 'Petición inválida.' : traducirError(error) });
       }
     });
     return;
   }
 
-  // Ruta no encontrada
-  res.writeHead(404, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: 'Ruta no encontrada' }));
+  enviarJSON(res, 404, { error: 'Ruta no encontrada' });
 });
 
-// 4. INICIAR EL SERVIDOR
-server.listen(PORT, () => {
-  console.log(`\n🚀 Servidor corriendo en http://localhost:${PORT}`);
-  console.log(`📚 Abre tu navegador en http://localhost:${PORT}\n`);
+servidor.listen(PUERTO, () => {
+  console.log(`\n🚀 Asistente en http://localhost:${PUERTO}`);
+  if (!groq) console.log('⚠️  Falta GROQ_API_KEY en .env.local: el chat no responderá hasta configurarla.\n');
 });

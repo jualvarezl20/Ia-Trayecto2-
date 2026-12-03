@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistente Académico · Riwi</title>
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-[#f6f5ff] text-[#181e4b] min-h-screen antialiased">
+
+  <div class="min-h-screen flex flex-col lg:flex-row max-w-6xl mx-auto p-3 sm:p-5 gap-4">
+
+    <!-- BARRA LATERAL: estado, temas y salida a una persona -->
+    <aside class="w-full lg:w-80 shrink-0 bg-white rounded-2xl shadow-sm border border-[#e7e4ff] p-5 flex flex-col justify-between gap-5">
+      <div class="space-y-5">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-[#5d44ff] text-white flex items-center justify-center font-bold text-lg">R</div>
+          <div>
+            <h1 class="font-bold text-lg leading-tight">Asistente Riwi</h1>
+            <p class="text-xs text-[#64688a]">Guía académica con IA responsable</p>
+          </div>
+        </div>
+
+        <!-- Indicador de estado: vacío, cargando, respuesta, error -->
+        <div class="bg-[#f8f7ff] border border-[#e7e4ff] rounded-xl p-3.5 text-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-[#64688a] mb-2">Estado</p>
+          <div class="flex items-start gap-2.5">
+            <span id="punto-estado" class="w-2.5 h-2.5 mt-1 shrink-0 rounded-full bg-[#5d44ff]"></span>
+            <div>
+              <p id="texto-estado" class="font-medium" role="status" aria-live="polite">Listo para consultar</p>
+              <p id="detalle-estado" class="mt-1 text-xs text-[#64688a]">Elige un tema o escribe tu pregunta.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-sm font-bold">Explora un tema</p>
+          <button type="button" class="tema-rapido" data-pregunta="¿Qué debo entregar en la Semana 1?">📦 Entregables</button>
+          <button type="button" class="tema-rapido" data-pregunta="¿Cómo funciona la sesión con mi clan?">👥 Sesiones con el clan</button>
+          <button type="button" class="tema-rapido" data-pregunta="¿Cómo valido mi maqueta con otro equipo?">🧪 Validar la maqueta</button>
+          <p class="px-1 text-[11px] text-[#64688a]">Para permisos, notas o temas personales, te orienta un coach.</p>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-[#eeecff]">
+        <p class="text-xs text-[#64688a] mb-2">¿Tu tema es delicado o necesitas apoyo personal?</p>
+        <button type="button" class="boton-coach w-full py-2.5 rounded-xl bg-[#181e4b] hover:bg-[#262f6e] text-white text-sm font-medium cursor-pointer">
+          💬 Hablar con un coach
+        </button>
+      </div>
+    </aside>
+
+    <!-- CHAT -->
+    <main class="flex-1 bg-white rounded-2xl shadow-sm border border-[#e7e4ff] flex flex-col overflow-hidden h-[88vh] lg:h-[calc(100vh-2.5rem)]">
+
+      <header class="px-5 py-3.5 border-b border-[#eeecff] flex items-center justify-between">
+        <div>
+          <h2 class="font-bold">Asistente del Clan</h2>
+          <p class="text-xs text-[#64688a]">Responde solo con la guía oficial</p>
+        </div>
+        <button type="button" id="boton-reiniciar" class="text-sm font-medium px-3 py-1.5 rounded-lg border border-[#e0dcff] text-[#5d44ff] hover:bg-[#f6f5ff] cursor-pointer">
+          ↺ Nueva consulta
+        </button>
+      </header>
+
+      <!-- Aviso de límites, siempre visible -->
+      <p class="bg-amber-50 border-b border-amber-200 px-5 py-2.5 text-xs text-amber-950">
+        <b>⚠️ Aviso de límites:</b> Soy una IA y puedo equivocarme. Verifica la fuente o consulta a un coach en temas importantes.
+      </p>
+
+      <section id="zona-chat" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#fcfbff]">
+
+        <!-- ESTADO VACÍO: sugerencias para empezar -->
+        <div id="estado-vacio" class="h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto">
+          <div class="text-4xl mb-3">🎓</div>
+          <h3 class="text-xl font-bold mb-2">¡Hola, coder! ¿Qué duda tienes hoy?</h3>
+          <p class="text-sm text-[#5b5f82] mb-6">Pregúntame sobre entregas, sesiones o diseño con IA. Siempre te muestro de dónde saqué la respuesta.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left">
+            <button type="button" class="sugerencia" data-pregunta="¿Qué debo entregar en la Semana 1?">📦 ¿Qué debo entregar en la Semana 1?</button>
+            <button type="button" class="sugerencia" data-pregunta="¿Cómo funciona la sesión con mi clan?">🚀 ¿Cómo funciona la sesión con mi clan?</button>
+            <button type="button" class="sugerencia" data-pregunta="¿Puedo pedir un permiso médico para faltar mañana?">🩺 ¿Puedo pedir permiso médico por aquí?</button>
+            <button type="button" class="sugerencia" data-pregunta="¿Cuál es el menú del almuerzo de hoy?">❓ ¿Cuál es el menú del almuerzo?</button>
+          </div>
+        </div>
+
+        <div id="lista-mensajes" class="hidden space-y-4 max-w-3xl mx-auto"></div>
+      </section>
+
+      <footer class="p-4 border-t border-[#eeecff]">
+        <form id="formulario" class="max-w-3xl mx-auto space-y-2">
+          <div class="flex gap-2">
+            <label for="campo-pregunta" class="sr-only">Tu pregunta</label>
+            <input id="campo-pregunta" type="text" autocomplete="off" maxlength="500" required
+              placeholder="Ej: ¿Qué estados debe tener la maqueta?"
+              class="flex-1 px-4 py-2.5 rounded-xl border border-[#dcd7ff] text-sm focus:outline-none focus:ring-2 focus:ring-[#5d44ff]">
+            <button id="boton-enviar" type="submit"
+              class="px-5 py-2.5 rounded-xl bg-[#5d44ff] hover:bg-[#4b33e8] disabled:opacity-50 text-white text-sm font-bold cursor-pointer">
+              Enviar
+            </button>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-[#64688a]">
+            <label for="selector-modelo">Modelo:</label>
+            <select id="selector-modelo" class="px-2 py-1 rounded-lg border border-[#e0dcff] bg-white text-[#181e4b]"></select>
+            <span class="hidden sm:inline">· cada modelo puede responder distinto</span>
+          </div>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <!-- MODAL: fuente de la respuesta -->
+  <div id="modal-fuente" class="modal hidden">
+    <div class="caja-modal">
+      <span class="etiqueta bg-[#efecff] text-[#5d44ff]">Documento de referencia</span>
+      <h3 id="fuente-titulo" class="font-bold text-lg"></h3>
+      <blockquote id="fuente-cita" class="border-l-2 border-[#5d44ff] pl-3 text-sm text-[#323761]"></blockquote>
+      <p class="text-xs text-[#64688a]"><b>Sección:</b> <span id="fuente-seccion"></span></p>
+      <div class="text-right">
+        <button type="button" class="cerrar-modal px-4 py-2 rounded-lg bg-[#5d44ff] text-white text-sm cursor-pointer">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: hablar con un coach (control humano) -->
+  <div id="modal-coach" class="modal hidden">
+    <form id="formulario-coach" class="caja-modal">
+      <span class="etiqueta bg-emerald-100 text-emerald-800">Control humano</span>
+      <h3 class="font-bold text-lg">Conectar con un coach de Riwi</h3>
+      <p class="text-sm text-[#4b4f74]">Los temas personales, permisos, notas o dudas que la IA no puede resolver van siempre a una persona.</p>
+      <p class="text-xs text-[#4b4f74]"><b>ℹ️ Transparencia:</b> solo compartimos tu motivo. No pedimos cédula, teléfono ni otros datos personales.</p>
+      <label for="motivo-coach" class="block text-xs font-bold">¿Qué necesitas revisar con tu coach?</label>
+      <input id="motivo-coach" type="text" required placeholder="Ej: revisar una nota"
+        class="w-full px-3.5 py-2.5 rounded-xl border border-[#dcd7ff] text-sm">
+      <p id="coach-enviado" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl p-3">
+        ✅ Solicitud enviada (simulación). Tu coach se pondrá en contacto.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="cerrar-modal px-4 py-2 rounded-xl border border-[#e0dcff] text-sm cursor-pointer">Cancelar</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-[#181e4b] text-white text-sm cursor-pointer">Enviar al coach</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: consentimiento informado (antes de la primera pregunta) -->
+  <div id="modal-consentimiento" class="modal hidden">
+    <div class="caja-modal">
+      <span class="etiqueta bg-blue-100 text-blue-800">Consentimiento informado</span>
+      <h3 class="font-bold text-lg">Antes de usar el asistente</h3>
+      <ul class="space-y-2 text-sm text-[#4b4f74]">
+        <li><b>🔒 Privacidad:</b> según la Ley 1581 de 2012, ocultamos correos, celulares y documentos antes de enviar tu pregunta al modelo.</li>
+        <li><b>🤖 Transparencia:</b> las respuestas las genera una IA y siempre mostramos su fuente.</li>
+        <li><b>📊 Almacenamiento:</b> no guardamos tus conversaciones. Tu pregunta pasa por Groq (EE. UU.), que puede conservarla hasta 30 días.</li>
+        <li><b>👤 Control humano:</b> salud, notas, permisos y dinero los atiende un coach.</li>
+      </ul>
+      <label class="flex items-start gap-3 p-3 bg-[#f8f7ff] rounded-xl cursor-pointer text-xs">
+        <input id="casilla-consentimiento" type="checkbox" class="mt-0.5 accent-[#5d44ff]">
+        Entiendo cómo se tratan mis datos y acepto usar el asistente.
+      </label>
+      <div class="text-right">
+        <button type="button" id="boton-aceptar" disabled
+          class="px-4 py-2 rounded-xl bg-[#5d44ff] disabled:opacity-50 text-white text-sm cursor-pointer">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

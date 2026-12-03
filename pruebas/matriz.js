@@ -1,21 +1,12 @@
-// Matriz de selección de modelos: puntaje × peso.
-// Uso: node pruebas/matriz.js
-
-// Opciones para tu asistente, de 1 a 5 (en costo y latencia, 5 = más barato y más rápido)
-const opciones = [
-  { nombre: "Modelo comercial de frontera por API", calidad: 5, costo: 2, privacidad: 3, latencia: 4 },
-  { nombre: "Modelo abierto en servidor propio", calidad: 3, costo: 4, privacidad: 5, latencia: 3 },
-  { nombre: "Modelo abierto a través de un intermediario", calidad: 4, costo: 4, privacidad: 3, latencia: 3 },
-];
-
-// Cuánto pesa cada criterio para tu caso (suman 1)
-const pesos = { calidad: 0.4, costo: 0.2, privacidad: 0.3, latencia: 0.1 };
+// Matriz de selección de la Semana 3: puntaje × peso, 6 criterios.
+// Uso: npm run matriz   (o: node pruebas/matriz.js)
+// Los puntajes están justificados en Bitacora.md (Semana 3).
 
 // Los criterios salen de las claves de "pesos": así la misma función sirve
-// para la matriz de 4 criterios y para la del reto (6 criterios).
+// para cualquier cantidad de criterios.
 const criteriosDe = (pesos) => Object.keys(pesos);
 
-// 1. Suma de puntaje × peso en los cuatro criterios, con 2 decimales
+// 1. Suma de puntaje × peso en todos los criterios, con 2 decimales
 function puntaje(opcion, pesos) {
   const total = criteriosDe(pesos).reduce((suma, c) => suma + opcion[c] * pesos[c], 0);
   // Math.round sobre total*100 evita restos de coma flotante (3.7000000000000006 → 3.7)
@@ -29,18 +20,9 @@ function ranking(opciones, pesos) {
     .map((o) => o.nombre);
 }
 
-// 3. La de mayor puntaje entre las que tienen privacidad >= minimo, o null
-function elegir(opciones, pesos, minimo) {
-  const candidatas = opciones.filter((o) => o.privacidad >= minimo);
-  if (candidatas.length === 0) return null;
-  return candidatas.reduce((mejor, o) => (puntaje(o, pesos) > puntaje(mejor, pesos) ? o : mejor));
-}
-
-console.log(ranking(opciones, pesos));
-
 // ---------------------------------------------------------------------------
 // Extra: imprime la matriz con el mismo formato de la tabla de la actividad
-// (Opción | Calidad | Costo | Privacidad | Latencia | Total + fila de pesos)
+// (una fila por modelo, una columna por criterio, total y fila de pesos)
 // ---------------------------------------------------------------------------
 function validarPesos(pesos) {
   const suma = Math.round(criteriosDe(pesos).reduce((s, c) => s + pesos[c], 0) * 100) / 100;
@@ -60,7 +42,7 @@ function imprimirMatriz(titulo, opciones, pesos, nombres = {}) {
       ...criteriosDe(pesos).map((c) => o[c]),
       fmt(puntaje(o, pesos)),
     ]),
-    ["⚖️  Peso", ...criteriosDe(pesos).map((c) => coma(pesos[c])), "Σ = 1"],
+    ["⚖️  Peso", ...criteriosDe(pesos).map((c) => coma(pesos[c])), "Σ = 100 %"],
   ].map((f) => f.map(String));
 
   // ancho visible (los emojis ocupan 2 columnas en la terminal)
@@ -80,31 +62,8 @@ function imprimirMatriz(titulo, opciones, pesos, nombres = {}) {
   console.log(sep("└", "┴", "┘"));
 }
 
-// Escenario 1: la tabla de la actividad (bot de una tienda de barrio, pesa más el costo)
-const opcionesTienda = [
-  { nombre: "🏢 Comercial por API", calidad: 5, costo: 2, privacidad: 3, latencia: 4 },
-  { nombre: "💻 Abierto en servidor propio", calidad: 3, costo: 4, privacidad: 5, latencia: 3 },
-  { nombre: "🔀 Abierto vía intermediario", calidad: 4, costo: 4, privacidad: 3, latencia: 3 },
-];
-const pesosTienda = { calidad: 0.3, costo: 0.4, privacidad: 0.1, latencia: 0.2 };
-imprimirMatriz("🏪 Bot de una tienda de barrio · precios y horarios", opcionesTienda, pesosTienda);
-
-// Escenario 2: las mismas opciones con los pesos de "tu asistente" (pesan calidad y privacidad)
-imprimirMatriz("🎓 Asistente Riwi · mismas opciones, pesos del asistente", opciones, pesos);
-console.log("Privacidad ≥ 4:", elegir(opciones, pesos, 4)?.nombre ?? null);
-console.log("Privacidad ≥ 6:", elegir(opciones, pesos, 6)?.nombre ?? null);
-
-// Escenario 3: los modelos medidos en la Bitácora (vía Groq, datos de pruebas/comparar_modelos.mjs)
-const modelosMedidos = [
-  { nombre: "GPT-OSS 20B", calidad: 5, costo: 4, privacidad: 3, latencia: 4 },
-  { nombre: "GPT-OSS 120B", calidad: 4, costo: 3, privacidad: 3, latencia: 3 },
-  { nombre: "Qwen 3.8 27B", calidad: 5, costo: 5, privacidad: 3, latencia: 5 },
-];
-const pesosBitacora = { calidad: 0.35, costo: 0.15, privacidad: 0.3, latencia: 0.2 };
-imprimirMatriz("📒 Bitácora · modelos medidos con los 5 casos", modelosMedidos, pesosBitacora);
-
-// Escenario 4: el RETO de la semana (6 criterios, pesos que suman 100 %).
-// Puntajes justificados en Bitacora.md (sección "Reto"), con las respuestas
+// La matriz del reto (6 criterios, pesos que suman 100 %).
+// Puntajes justificados en Bitacora.md (Semana 3), con las respuestas
 // guardadas en pruebas/resultados_groq.json.
 const modelosReto = [
   { nombre: "GPT-OSS 20B", precision: 2, claridad: 4, tiempo: 4, costo: 3, privacidad: 3, ajuste: 5 },

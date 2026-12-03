@@ -1,23 +1,16 @@
 {
   "name": "asistente-riwi",
-  "version": "1.0.0",
-  "description": "Asistente académico con IA generativa",
+  "version": "2.0.0",
+  "description": "Asistente académico de Riwi con IA responsable (Trayecto 2 · IA)",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js",
-    "test": "node --test"
+    "test": "node --test pruebas/*.test.js",
+    "matriz": "node pruebas/matriz.js"
   },
-  "keywords": [
-    "riwi",
-    "asistente",
-    "ia"
-  ],
-  "author": "",
   "license": "MIT",
   "dependencies": {
-    "@openrouter/sdk": "^1.5.151",
     "dotenv": "^18.0.10",
     "groq-sdk": "^0.7.0"
   }
