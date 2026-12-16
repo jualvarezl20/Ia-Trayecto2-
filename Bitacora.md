@@ -183,6 +183,8 @@ Aunque se implementaron los 3 modelos, se continuará analizando Qwen 3.8 27B.
 
 Se observa una integración completa: el navegador envía la pregunta al servidor, el servidor la envía a Groq, Groq responde y el servidor devuelve la respuesta al navegador.
 
+Enlace del chatbot ya publicado: https://asistente-riwi.onrender.com
+
 **Bonus · ¿Quién lee mis prompts?** Luego de leer la documentación y reporte de dragos sobre la privacidad y tratamiento de datos en OpenRouter, se  concluyó: Que porque un producto sea gratis, no significa automáticamente que entrenen con tus datos, pero sigue siendo un riesgo que se toma al aceptar ciertas validaciones del mismo producto. Hay que leer la política de privacidad y tener cuidado con la información que le suministramos.
 
 
