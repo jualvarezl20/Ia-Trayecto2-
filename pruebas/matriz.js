@@ -20,46 +20,30 @@ function ranking(opciones, pesos) {
     .map((o) => o.nombre);
 }
 
-// ---------------------------------------------------------------------------
-// Extra: imprime la matriz con el mismo formato de la tabla de la actividad
-// (una fila por modelo, una columna por criterio, total y fila de pesos)
-// ---------------------------------------------------------------------------
+// Revisa que los pesos sumen 1 (100 %)
 function validarPesos(pesos) {
   const suma = Math.round(criteriosDe(pesos).reduce((s, c) => s + pesos[c], 0) * 100) / 100;
   if (suma !== 1) throw new Error(`Los pesos deben sumar 1 y suman ${suma}`);
 }
 
-function imprimirMatriz(titulo, opciones, pesos, nombres = {}) {
+// Imprime la matriz como tabla: una fila por modelo, más la fila de pesos
+function imprimirMatriz(titulo, opciones, pesos, nombres) {
   validarPesos(pesos);
-  const fmt = (n) => n.toFixed(2).replace(".", ",");
-  const ganador = ranking(opciones, pesos)[0];
-
-  const coma = (n) => String(n).replace(".", ",");
-  const filas = [
-    ["Opción", ...criteriosDe(pesos).map((c) => nombres[c] || c[0].toUpperCase() + c.slice(1)), "Total"],
-    ...opciones.map((o) => [
-      o.nombre + (o.nombre === ganador ? " ✅" : ""),
-      ...criteriosDe(pesos).map((c) => o[c]),
-      fmt(puntaje(o, pesos)),
-    ]),
-    ["⚖️  Peso", ...criteriosDe(pesos).map((c) => coma(pesos[c])), "Σ = 100 %"],
-  ].map((f) => f.map(String));
-
-  // ancho visible (los emojis ocupan 2 columnas en la terminal)
-  const ancho = (t) => [...t].reduce((n, ch) => n + (/\p{Extended_Pictographic}/u.test(ch) ? 2 : ch === "\uFE0F" ? 0 : 1), 0);
-  const anchos = filas[0].map((_, i) => Math.max(...filas.map((f) => ancho(f[i]))));
-  const celda = (t, i) => (i === 0 ? t + " ".repeat(anchos[i] - ancho(t)) : " ".repeat(anchos[i] - ancho(t)) + t);
-  const linea = (f) => "│ " + f.map(celda).join(" │ ") + " │";
-  const sep = (izq, medio, der) => izq + anchos.map((w) => "─".repeat(w + 2)).join(medio) + der;
-
   console.log(`\n${titulo}`);
-  console.log(sep("┌", "┬", "┐"));
-  console.log(linea(filas[0]));
-  console.log(sep("├", "┼", "┤"));
-  filas.slice(1, -1).forEach((f) => console.log(linea(f)));
-  console.log(sep("├", "┼", "┤"));
-  console.log(linea(filas[filas.length - 1]));
-  console.log(sep("└", "┴", "┘"));
+
+  const filas = opciones.map((o) => {
+    const fila = { Modelo: o.nombre };
+    criteriosDe(pesos).forEach((c) => { fila[nombres[c]] = o[c]; });
+    fila.Total = puntaje(o, pesos);
+    return fila;
+  });
+
+  const filaPesos = { Modelo: 'Peso' };
+  criteriosDe(pesos).forEach((c) => { filaPesos[nombres[c]] = `${Math.round(pesos[c] * 100)} %`; });
+  filaPesos.Total = '100 %';
+
+  console.table([...filas, filaPesos]);
+  console.log(`Modelo elegido: ${ranking(opciones, pesos)[0]}`);
 }
 
 // La matriz del reto (6 criterios, pesos que suman 100 %).

@@ -8,7 +8,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { protegerDatos, requiereHumano, esSaludo, aviso } from './reglas.js';
+import { protegerDatos, requiereHumano, esSaludo, aviso, superaLimite, MAXIMO_POR_DIA } from './reglas.js';
 import { construirMensajes, leerSalida, SUGERENCIAS } from './conocimiento.js';
 
 dotenv.config({ path: '.env.local' }); // la API key vive aquí, solo en el servidor
@@ -134,6 +134,13 @@ const servidor = http.createServer((req, res) => {
         if (typeof pregunta !== 'string' || !pregunta.trim()) return enviarJSON(res, 400, { error: 'La pregunta está vacía.' });
         if (pregunta.length > 500) return enviarJSON(res, 400, { error: 'La pregunta es muy larga (máximo 500 caracteres).' });
         if (!groq) return enviarJSON(res, 503, { error: 'Falta GROQ_API_KEY en .env.local.' });
+
+        // Varios usuarios: cada uno (identificado por su IP) tiene su propio límite diario.
+        // En un hosting, la IP real llega en el encabezado x-forwarded-for.
+        const usuario = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        if (superaLimite(usuario)) {
+          return enviarJSON(res, 429, { error: `Llegaste al límite de ${MAXIMO_POR_DIA} preguntas por hoy. Vuelve mañana o habla con un coach.` });
+        }
 
         enviarJSON(res, 200, await responder(pregunta.trim(), modelo));
       } catch (error) {

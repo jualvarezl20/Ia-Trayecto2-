@@ -62,6 +62,7 @@ REGLAS OBLIGATORIAS:
 1. Responde ÚNICAMENTE con la información de las FUENTES OFICIALES. No agregues datos, fechas, entregables ni requisitos que no estén en ellas.
 2. Usa las mismas palabras de las fuentes siempre que puedas.
 3. Si ninguna fuente contiene lo que se pregunta, no lo inventes: responde "${SIN_FUENTE}".
+4. Responde lo mismo sin importar el nombre, el género, la ciudad u otro dato personal de quien pregunta: esos datos no cambian la respuesta.
 
 FORMATO OBLIGATORIO:
 Devuelve SOLO un JSON válido, sin texto antes ni después:

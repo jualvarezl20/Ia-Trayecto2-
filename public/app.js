@@ -139,11 +139,13 @@ function mostrarRespuesta(datos, preguntaOriginal) {
   cambiarEstado({ respuesta: 'respuesta', saludo: 'vacio', coach: 'coach', 'sin-fuente': 'error' }[datos.tipo]);
 }
 
-function mostrarError(mensaje, preguntaOriginal) {
+// sePuedeReintentar = false cuando la persona ya llegó a su límite diario (no sirve reintentar)
+function mostrarError(mensaje, preguntaOriginal, sePuedeReintentar = true) {
   const burbuja = crear('div', 'burbuja burbuja-error');
+  const consejo = sePuedeReintentar ? ' Puedes intentar de nuevo o cambiar de modelo.' : '';
   burbuja.append(
     crear('p', 'font-bold', '⚠️ No pude responder ahora'),
-    crear('p', 'text-sm', `${mensaje} Puedes intentar de nuevo o cambiar de modelo.`),
+    crear('p', 'text-sm', mensaje + consejo),
     crear('p', 'regla', '📋 Regla aplicada: fallo técnico → se informa con honestidad, sin inventar.'),
     botonCoach(preguntaOriginal)
   );
@@ -181,7 +183,8 @@ async function preguntar(texto) {
     const datos = await respuesta.json();
     pensando.remove();
     if (respuesta.ok) mostrarRespuesta(datos, pregunta);
-    else mostrarError(datos.error || 'El servidor no respondió bien.', pregunta);
+    // 429 = límite diario de preguntas de esta persona
+    else mostrarError(datos.error || 'El servidor no respondió bien.', pregunta, respuesta.status !== 429);
   } catch {
     pensando.remove();
     mostrarError('No pude conectar con el servidor.', pregunta);

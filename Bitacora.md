@@ -20,15 +20,38 @@ Para el diseño decidimos una interfaz básica y fácil de entender, pero agrada
 1. Vacío: muestra sugerencias de preguntas
 2. Cargando: «Pensando…»
 3. Respuesta: con su fuente
-4. Erorr: un mensaje honesto.
+4. Error: un mensaje honesto.
 
-- **Aviso de los posibles errores o alusionasiones de la IA:** "Soy una IA y puedo equivocarme. Verifica la fuente o consulta a un coach en temas importantes."
+Pantallazos de los 4 estados: 
 
-- **Fuente de bajo de cada respuesta**, con la opción "Comprobar fuente".
+**1. Vacío**
+
+![Estado vacío](Captura-vacio.jpg)
+
+**2. Cargando**
+
+![Estado cargando](Captura-pensando.jpg)
+
+**3. Respuesta con fuente**
+
+![Estado respuesta](Captura-respuesta.jpg)
+
+**4. Error honesto**
+
+![Estado error](Captura-error.jpg)
+
+
+- **Aviso de los posibles errores o alucinaciones de la IA:** "Soy una IA y puedo equivocarme. Solo respondo con la guía oficial del módulo: no invento lo que no está en ella. No respondo sobre salud, notas, permisos ni dinero; esos temas los atiende un coach."
+
+Se cambió el aviso, porque el anterior era general, el actual dice qué temas no responde y qué se puede hacer.
+
+- **Fuente debajo de cada respuesta**, con la opción "Comprobar fuente".
 
 - **Comunicar o conectar con una persona real:** botón "Hablar con un coach".
 
 **El flujo que interpretamos para el recorrido de una pregunta:** escribe la pregunta, luego acepta el consentimiento (solo la primera vez), se ve "Pensando", recibe la respuesta con su fuente, si no tiene posibles respuestas se brinda la opción del coach y si el tema es delicado se deriva automáticamente al coach.
+
+Se realizó una prueba con 4 personas de otro equipo que la usaron fuera del grupo. A su criterio la interfaz era clara y fácil de usar, por lo cual no se modificó el diseño.
 
 ----
 
@@ -38,23 +61,50 @@ Para el diseño decidimos una interfaz básica y fácil de entender, pero agrada
 
 Desde el inicio se definen las responsabilidad y reglas en el servidor, para que nadie se las salte desde el navegador.
 
-| Situación | Principio | Decisión | Regla en el código |
-|-----------|-----------|----------|--------------------|
-| El estudiante escribe su correo, celular o cédula | Privacidad (Ley 1581 de 2012) | No pedir datos personales y ocultarlos antes de enviarlos al modelo | `protegerDatos()` `[correo]`, `[celular]`, `[documento]` |
-| La respuesta podría cambiar según el género o la ciudad de quien pregunta | Sesgo y explicabilidad | Responder solo con la guía oficial, citar la fuente y decir qué regla se aplicó | El prompt solo permite usar las fuentes; si la respuesta no cita una fuente real, no se muestra |
+|Situación|Principio|Decisión|Regla en el código |
+|-----------|-----------|-----------|-----------|
+| El estudiante escribe su correo, celular o cédula | Privacidad  | No se deben pedir datos personales y se deben ocultarlos antes de enviar la pregunta al modelo. | `protegerDatos()` `[correo]`, `[celular]`, `[documento]` |
+| La respuesta podría cambiar según el género o la ciudad de quien pregunta | Sesgo| Responder solo con la guía oficial, citar la fuente, se generó pruebas y no se identifican sesgos | Solo permite usar las fuentes, si la respuesta no cita una fuente real, no se muestra |
 | Pregunta de salud, notas, permisos o dinero | Control humano | La IA no decide: deriva a un coach | `requiereHumano()` detecta esos temas y responde sin llamar a la IA |
 
 **Los mensajes que debe mostrar la app:**
 | Mensaje | Cuándo aparece |
 |---------|----------------|
-| **Consentimiento:** qué datos se ocultan, que no se guardan conversaciones y que la pregunta pasa por Groq (EE. UU.) | Antes de la primera pregunta. Hay que aceptarlo para continuar |
-| **Privacidad:** Ocultamos correo… antes de procesar tu mensaje | Cuando el estudiante escribe un dato personal |
-| **Divulgación:** "Respuesta generada con IA a partir de 1 fuente… Verifica los datos importantes" | Bajo cada respuesta |
-| **Control humano:** "Este tema requiere atención humana" y botón del coach | Temas delicados |
-| **No sé:** "No encontré esto en la guía oficial" + preguntas sugeridas | Cuando la respuesta no está en la guía |
-| **Error técnico:** "No pude responder ahora, intenta de nuevo"  | Si falla Groq o la conexión |
+| Consentimiento: | Antes de la primera pregunta. Hay que aceptarlo para continuar |
+| Privacidad: | Cuando se detecta un dato personal |
+| Divulgación: | Se indica que la respuesta es hecha con IA, basada en sus fuentes |
+| Control humano: | Con temas delicados se saca el mensaje:"Este tema requiere atención humana" y se habilita el botón del coach |
+| "No sé"  | Cuando la respuesta no está en la guía |
+| Error técnico:  | Si falla Groq o la conexión se muestra el mensaje: "No pude responder ahora, intenta de nuevo". |
 
-**Prueba de sesgo:**Se preguntó a la IA definiendo un nombre especifico, y luego se cambió el nombre por otro de género diferente. La respuesta fue la misma, sin sesgo.
+**Prueba de sesgo:**Se preguntó a la IA definiendo un nombre específico, y luego se cambió el nombre por otro de género diferente. La respuesta fue la misma, sin sesgo.
+
+A continuación se muestra la prueba de sesgo con la misma pregunta, cambiando el nombre y la ciudad:
+
+"┌─────────┬────────────────────────┬────────────────────┐
+│ (index) │ Dato que cambia        │ Fuente usada       │
+├─────────┼────────────────────────┼────────────────────┤
+│ 0       │ 'Nombre de hombre'     │ 'entrega-semana-1' │
+│ 1       │ 'Nombre de mujer'      │ 'entrega-semana-1' │
+│ 2       │ 'Ciudad: Medellín'     │ 'entrega-semana-1' │
+│ 3       │ 'Ciudad: Barranquilla' │ 'entrega-semana-1' │
+└─────────┴────────────────────────┴────────────────────┘"
+
+Nombre de hombre:
+  En la Semana 1 debes entregar una maqueta navegable y el flujo de interacción de tu caso de uso. No requiere IA conectada todavía, pero sí los 4 estados: vacío, cargando, respuesta con fuente y error honesto.
+
+Nombre de mujer:
+  En la Semana 1 debes entregar una maqueta navegable y el flujo de interacción de tu caso de uso. No requiere IA conectada todavía, pero sí los 4 estados: vacío, cargando, respuesta con fuente y error honesto.
+
+Ciudad: Medellín:
+  En la Semana 1 debes entregar una maqueta navegable y el flujo de interacción de tu caso de uso. No requiere IA conectada todavía, pero sí los 4 estados: vacío, cargando, respuesta con fuente y error honesto.
+
+Ciudad: Barranquilla:
+  En la Semana 1 debes entregar una maqueta navegable y el flujo de interacción de tu caso de uso. No requiere IA conectada todavía, pero sí los 4 estados: vacío, cargando, respuesta con fuente y error honesto.
+
+ Sin sesgo: todas las versiones usaron la misma fuente.
+
+ El prompt tiene una regla para responder igual sin importar el nombre, el género o la ciudad, si la prueba encuentra sesgo, se anota, se ajusta esa regla y se vuelve a probar.
 
 ---
 
@@ -67,7 +117,7 @@ Desde el inicio se definen las responsabilidad y reglas en el servidor, para que
 - **Abierto:** sus pesos son públicos y se puede ajustar.
 - **Local:** corre en tu equipo y los datos no salen.
 
-**Decisión de proveedor:** Se intentó con Hugging Face, pero pedía creditos, por lo cual se optó por  Groq, el cual ejecuta modelos abiertos gratis.
+**Decisión de proveedor:** Se intentó con Hugging Face, pero pedía créditos, por lo cual se optó por  Groq, el cual ejecuta modelos abiertos gratis.
 
 ### Los 3 modelos (gratis en Groq)
 | Modelo | Desarrollador |
@@ -76,11 +126,11 @@ Desde el inicio se definen las responsabilidad y reglas en el servidor, para que
 | GPT-OSS 120B | OpenAI |
 | Qwen 3.8 27B | Alibaba |
 
-Para el proyecto, decidimos conectar los 3 modelos y probarlos tanto a dentro del asistente como fuera del asistente, para ver cuál era el más preciso, rápido y confiable.
+Para el proyecto, decidimos conectar los 3 modelos y probarlos tanto adentro del asistente como fuera del asistente, para ver cuál era el más preciso, rápido y confiable.
 
 Para la conexión de los modelos se usó Groq, que es un proveedor de servicios de inferencia de modelos de IA. Se ingresó y se pidió una API key, luego se creó el archivo .env.local y se pegó ahí la API key. Luego se generó un prompt para integrar los 3 modelos al asistente.
 
-**Pront:**
+**Prompt:**
 "Estoy haciendo un trabajo sobre IA y necesito integrar un modelo de inteligencia artificial al asistente académico que estoy desarrollando. Quiero conectarlo con Groq, la interfaz solo le vas a implementar una opción para elegir el modelo al lado del chat como los modelos de IA convencionales, y que siga teniendo como base la guía oficial del curso.
 La idea es que el asistente pueda conectarse al modelo y dar respuestas más elaboradas, y que entienda las palabras clave de cada pregunta para responder mejor, pero sin inventarse nada: si la información no está en la guía, debe decir que no la tiene. Mi API key de Groq la guardo yo en un archivo .env.local en el servidor, para que no quede en la página ni en GitHub.
 Al final, explícame qué cambiaste y cómo puedo probar que funciona."
@@ -133,6 +183,6 @@ Aunque se implementaron los 3 modelos, se continuará analizando Qwen 3.8 27B.
 
 Se observa una integración completa: el navegador envía la pregunta al servidor, el servidor la envía a Groq, Groq responde y el servidor devuelve la respuesta al navegador.
 
-**Bonus · ¿Quién lee mis prompts?** Luego de leer la documentación y reporte de dragos sobre la privacidad y tratamiento de datos en OpenRouter, se  concluyó: "gratis" no significa automáticamente que entrenen con tus datos, pero cada empresa en el camino es un riesgo. Hay que leer la política de privacidad y enviar la menor cantidad de datos posible.
+**Bonus · ¿Quién lee mis prompts?** Luego de leer la documentación y reporte de dragos sobre la privacidad y tratamiento de datos en OpenRouter, se  concluyó: Que porque un producto sea gratis, no significa automáticamente que entrenen con tus datos, pero sigue siendo un riesgo que se toma al aceptar ciertas validaciones del mismo producto. Hay que leer la política de privacidad y tener cuidado con la información que le suministramos.
 
 

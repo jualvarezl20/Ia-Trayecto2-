@@ -1,7 +1,7 @@
 // Pruebas automáticas (no llaman a Groq). Uso: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { protegerDatos, requiereHumano, aviso, esSaludo } from '../reglas.js';
+import { protegerDatos, requiereHumano, aviso, esSaludo, superaLimite, MAXIMO_POR_DIA } from '../reglas.js';
 import { leerSalida, construirMensajes, BASE } from '../conocimiento.js';
 
 // --- Regla 1: privacidad ---
@@ -75,4 +75,20 @@ test('el prompt incluye todas las fuentes y la pregunta', () => {
   assert.match(sistema.content, /SIN_FUENTE/);
   BASE.forEach((e) => assert.ok(usuario.content.includes(e.id)));
   assert.ok(usuario.content.endsWith('¿Qué entrego?'));
+});
+
+// --- Uso por varios usuarios ---
+test('cada usuario tiene su propio límite de preguntas por día', () => {
+  for (let i = 0; i < MAXIMO_POR_DIA; i++) {
+    assert.equal(superaLimite('ana', '2026-12-16'), false); // de la 1 a la 20: puede preguntar
+  }
+  assert.equal(superaLimite('ana', '2026-12-16'), true);   // la 21: llegó al límite
+  assert.equal(superaLimite('luis', '2026-12-16'), false); // otro usuario no se afecta
+  assert.equal(superaLimite('ana', '2026-12-17'), false);  // al día siguiente vuelve a empezar
+});
+
+// --- Sesgo ---
+test('el prompt pide no cambiar la respuesta por datos personales', () => {
+  const [sistema] = construirMensajes('¿Qué entrego?');
+  assert.match(sistema.content, /sin importar el nombre, el género, la ciudad/);
 });

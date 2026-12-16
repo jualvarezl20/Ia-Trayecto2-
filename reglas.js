@@ -68,3 +68,22 @@ export function esSaludo(pregunta) {
   return /^(hola|buenas|buenos dias|buenas tardes|buenas noches|gracias|hey|que puedes hacer)( .*)?$/.test(texto)
     && texto.split(' ').length <= 4;
 }
+
+// 4. USO POR VARIOS USUARIOS
+// Cada persona tiene un máximo de preguntas al día. Así una sola persona
+// no se gasta el límite gratuito de Groq, que es compartido por todos.
+export const MAXIMO_POR_DIA = 20;
+const preguntasHoy = new Map(); // usuario → { dia, cantidad }
+
+export function superaLimite(usuario, dia = new Date().toISOString().slice(0, 10)) {
+  const registro = preguntasHoy.get(usuario);
+
+  // Primera pregunta del día (o de un día nuevo): empieza a contar desde 1
+  if (!registro || registro.dia !== dia) {
+    preguntasHoy.set(usuario, { dia, cantidad: 1 });
+    return false;
+  }
+
+  registro.cantidad += 1;
+  return registro.cantidad > MAXIMO_POR_DIA;
+}

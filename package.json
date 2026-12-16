@@ -7,11 +7,15 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test pruebas/*.test.js",
-    "matriz": "node pruebas/matriz.js"
+    "matriz": "node pruebas/matriz.js",
+    "sesgo": "node --env-file=.env.local pruebas/sesgo.js"
   },
   "license": "MIT",
   "dependencies": {
     "dotenv": "^18.0.10",
     "groq-sdk": "^0.7.0"
+  },
+  "engines": {
+    "node": ">=20.6"
   }
 }
