@@ -209,3 +209,41 @@ Enlace del chatbot ya publicado: https://asistente-riwi.onrender.com
 - Con la prueba de modelos vimos que una respuesta segura también puede estar mal (los GPT-OSS inventaron cifras), por eso elegimos Qwen y siempre se muestra la fuente para poder comprobarla.
 
 **Sobre OpenRouter y Lovable:** el coach aprobó usar Groq en lugar de OpenRouter. El asistente está conectado a Groq con el modelo Qwen 3.8 27B, que fue el que ganó en la matriz, y el modelo que responde se ve debajo de cada respuesta.
+
+## Calculadora de tokens y costos
+
+Para el reto de esta semana hicimos una calculadora en `calculadora-tokens/index.html`. Se abre con doble clic en el navegador.
+
+Escenario: el mismo asistente académico, respondiendo dudas de los coders con la guía oficial. Cada consulta es una llamada al modelo y el presupuesto es de USD 25 al mes.
+
+Usamos los dos modelos de la clase con los precios de las fichas oficiales (consulta del 14 de diciembre de 2026), en dólares por millón de tokens:
+- GPT-6.2 Sol: 2 de entrada y 10 de salida.
+- GPT-6 Luna: 0,10 de entrada y 0,50 de salida.
+
+La cuenta es (tokens de entrada x precio de entrada + tokens de salida x precio de salida) / 1.000.000. Con 800 tokens de entrada y 300 de salida:
+
+| Consultas | GPT-6.2 Sol | GPT-6 Luna |
+|---|---|---|
+| 100 | USD 0,46 | USD 0,023 |
+| 1.000 | USD 4,60 | USD 0,23 |
+| 10.000 | USD 46,00 | USD 2,30 |
+
+Con Sol las 10.000 consultas se pasan de los USD 25, con Luna caben de sobra.
+
+Para contar los tokens probamos la regla de dividir los caracteres entre 4 y la comparamos con el tokenizador de OpenAI (codificación o200k_base, por eso el conteo es aproximado):
+
+| Caso | Estimación | Tokenizador |
+|---|---|---|
+| ¿Hay envíos a Medellín? | 6 | 8 |
+| ¿Qué opción conviene? ¡Sólo puedo gastar $50.000! | 13 | 15 |
+| Con historial (catálogo y bicis) | 33 | 33 |
+| Con historial sin "El catálogo tiene nueve páginas." | 25 | 27 |
+
+En español con tildes y signos la regla se queda un poco corta. En el caso con historial quitamos la frase del catálogo porque no cambia la recomendación y la entrada bajó de 33 a 27 tokens.
+
+Decisión de lanzamiento:
+- Usar GPT-6 Luna para el día a día.
+- En el contexto solo van las reglas, el fragmento de la guía, la pregunta y el turno anterior.
+- Máximo 20 preguntas al día por usuario y respuestas de máximo 300 tokens.
+- Si el gasto del mes llega a USD 25, la app deja de llamar al modelo, avisa que se llegó al tope y ofrece hablar con un coach.
+- El gasto lo cubre Riwi como parte del servicio a los coders.

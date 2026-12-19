@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de tokens · Asistente académico Riwi</title>
+<style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; color: #1f2937; background: #f7f7fb; }
+    h1 { color: #3b2a8f; margin-bottom: 4px; }
+    h2 { color: #3b2a8f; margin-top: 32px; }
+    .caja { background: white; border: 1px solid #ddd; border-radius: 10px; padding: 16px 20px; margin-top: 12px; }
+    label { display: block; margin-top: 12px; font-weight: bold; }
+    input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #bbb; border-radius: 6px; box-sizing: border-box; font-size: 15px; }
+    textarea { height: 70px; }
+    button { margin-top: 12px; padding: 8px 14px; background: #3b2a8f; color: white; border: none; border-radius: 6px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #ece9fb; }
+    .ok { color: #15803d; font-weight: bold; }
+    .mal { color: #b91c1c; font-weight: bold; }
+    .nota { font-size: 13px; color: #555; }
+    .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+</style>
+</head>
+<body>
+
+<h1>¿Cuánto cuesta el asistente académico?</h1>
+<p>Escenario: el asistente de Riwi responde dudas de los coders sobre el módulo usando la guía oficial. Cada consulta hace una llamada al modelo. Presupuesto mensual: USD 25.</p>
+
+<h2>1. Calculadora</h2>
+<div class="caja">
+    <label for="modelo">Modelo</label>
+    <select id="modelo"></select>
+    <p class="nota" id="fuenteModelo"></p>
+
+    <div class="dos">
+        <div>
+            <label for="entrada">Tokens de entrada por consulta</label>
+            <input type="number" id="entrada" value="800" min="0">
+        </div>
+        <div>
+            <label for="salida">Tokens de salida por consulta</label>
+            <input type="number" id="salida" value="300" min="0">
+        </div>
+    </div>
+
+    <label for="metodo">¿De dónde salen los tokens?</label>
+    <select id="metodo">
+        <option>Estimados (caracteres ÷ 4)</option>
+        <option>Tokenizador web de OpenAI (aproximado)</option>
+        <option>Medidos con usage del proveedor</option>
+    </select>
+
+    <label for="volumen">Consultas al mes (para el cálculo libre)</label>
+    <input type="number" id="volumen" value="10000" min="0">
+
+    <p id="error" class="mal"></p>
+
+    <table>
+        <tr><th>Concepto</th><th>Resultado</th></tr>
+        <tr><td>Costo por llamada</td><td id="porLlamada">-</td></tr>
+        <tr><td>100 consultas</td><td id="c100">-</td></tr>
+        <tr><td>1.000 consultas</td><td id="c1000">-</td></tr>
+        <tr><td>10.000 consultas</td><td id="c10000">-</td></tr>
+        <tr><td id="etiquetaVolumen">Consultas al mes</td><td id="cVolumen">-</td></tr>
+        <tr><td>¿Cabe en USD 25?</td><td id="cabe">-</td></tr>
+    </table>
+</div>
+
+<h2>2. Estimar tokens de un texto</h2>
+<div class="caja">
+    <label for="texto">Pega un texto</label>
+    <textarea id="texto">¿Hay envíos a Medellín?</textarea>
+    <button id="botonEstimar">Estimar</button>
+    <p id="resultadoTexto"></p>
+    <p class="nota">La regla de 4 caracteres por token sirve para inglés. En español con tildes y signos se queda corta, por eso se compara con el tokenizador.</p>
+</div>
+
+<h2>3. Pruebas</h2>
+<div class="caja">
+    <p>Referencia: tokenizador de OpenAI con la codificación o200k_base. Como no es exactamente la del modelo que presupuestamos, el conteo es aproximado.</p>
+    <table id="tablaPruebas">
+        <tr><th>Caso</th><th>Texto</th><th>Caracteres</th><th>Estimación (÷4)</th><th>Tokenizador</th><th>Diferencia</th></tr>
+    </table>
+    <p>Prueba de control: con 800 de entrada, 300 de salida y GPT-6.2 Sol, 1.000 consultas dan <span id="control"></span>.</p>
+    <p>En el caso 3 quitamos "El catálogo tiene nueve páginas." porque no cambia la recomendación. La entrada bajó de 33 a 27 tokens.</p>
+</div>
+
+<h2>4. Decisión de lanzamiento</h2>
+<div class="caja">
+    <p><b>Modelo:</b> GPT-6 Luna para el día a día. Con 800 de entrada y 300 de salida, 10.000 consultas cuestan USD 2,30. GPT-6.2 Sol costaría USD 46 y se pasa del presupuesto.</p>
+    <p><b>Qué conservamos en el contexto:</b> las reglas del asistente, el fragmento de la guía que responde la pregunta, la pregunta nueva y solo el turno anterior. El resto del historial se quita, porque casi siempre la duda depende de lo último que se habló.</p>
+    <p><b>Límite de gasto:</b> cada usuario tiene máximo 20 preguntas al día y la respuesta se limita a 300 tokens. Si el gasto del mes llega a USD 25, la app deja de llamar al modelo, avisa que se llegó al tope y muestra el botón para hablar con un coach.</p>
+    <p><b>Quién cubre el gasto:</b> Riwi, como parte del servicio a los coders.</p>
+</div>
+
+<script>
+const modelos = [
+    { nombre: "GPT-6.2 Sol", entrada: 2, salida: 10, fuente: "https://developers.openai.com/api/docs/models/gpt-6.2-sol", fecha: "14/12/2026" },
+    { nombre: "GPT-6 Luna", entrada: 0.10, salida: 0.50, fuente: "https://developers.openai.com/api/docs/models/gpt-6-luna", fecha: "14/12/2026" }
+]
+
+const pruebas = [
+    { caso: "1. Corto", texto: "¿Hay envíos a Medellín?", referencia: 8 },
+    { caso: "2. Tildes y signos", texto: "¿Qué opción conviene? ¡Sólo puedo gastar $50.000!", referencia: 15 },
+    { caso: "3. Con historial", texto: "El catálogo tiene nueve páginas. Mostraste una bici de aluminio y otra de acero. La usaré para ir al trabajo. ¿Cuál me recomiendas?", referencia: 33 },
+    { caso: "3. Recortado", texto: "Mostraste una bici de aluminio y otra de acero. La usaré para ir al trabajo. ¿Cuál me recomiendas?", referencia: 27 }
+]
+
+const PRESUPUESTO = 25
+
+function estimarTokens(texto) {
+    return Math.ceil([...texto].length / 4)
+}
+
+function costoPorLlamada(modelo, entrada, salida) {
+    return (entrada * modelo.entrada + salida * modelo.salida) / 1000000
+}
+
+function dolares(valor) {
+    return "USD " + valor.toFixed(4).replace(".", ",")
+}
+
+const selectModelo = document.getElementById("modelo")
+for (let i = 0; i < modelos.length; i++) {
+    const opcion = document.createElement("option")
+    opcion.value = i
+    opcion.textContent = modelos[i].nombre + " · entrada USD " + modelos[i].entrada + " / salida USD " + modelos[i].salida + " por millón"
+    selectModelo.appendChild(opcion)
+}
+
+function leerNumero(id) {
+    const valor = document.getElementById(id).value
+    if (valor === "") {
+        return null
+    }
+    return Number(valor)
+}
+
+function calcular() {
+    const modelo = modelos[selectModelo.value]
+    document.getElementById("fuenteModelo").textContent = "Fuente: " + modelo.fuente + " · consulta del " + modelo.fecha
+
+    const entrada = leerNumero("entrada")
+    const salida = leerNumero("salida")
+    const volumen = leerNumero("volumen")
+    const ids = ["porLlamada", "c100", "c1000", "c10000", "cVolumen", "cabe"]
+
+    if (entrada === null || salida === null || volumen === null) {
+        document.getElementById("error").textContent = "Hay un campo vacío. Escribe un número para poder calcular."
+        for (const id of ids) {
+            document.getElementById(id).textContent = "-"
+        }
+        return
+    }
+    document.getElementById("error").textContent = ""
+
+    const unaLlamada = costoPorLlamada(modelo, entrada, salida)
+    document.getElementById("porLlamada").textContent = dolares(unaLlamada)
+    document.getElementById("c100").textContent = dolares(unaLlamada * 100)
+    document.getElementById("c1000").textContent = dolares(unaLlamada * 1000)
+    document.getElementById("c10000").textContent = dolares(unaLlamada * 10000)
+    document.getElementById("etiquetaVolumen").textContent = volumen + " consultas al mes"
+    document.getElementById("cVolumen").textContent = dolares(unaLlamada * volumen)
+
+    const cabe = document.getElementById("cabe")
+    if (unaLlamada * volumen <= PRESUPUESTO) {
+        cabe.textContent = "Sí, cabe en USD 25"
+        cabe.className = "ok"
+    } else {
+        cabe.textContent = "No, se pasa de USD 25"
+        cabe.className = "mal"
+    }
+}
+
+function llenarPruebas() {
+    const tabla = document.getElementById("tablaPruebas")
+    for (const prueba of pruebas) {
+        const estimado = estimarTokens(prueba.texto)
+        const fila = document.createElement("tr")
+        fila.innerHTML = "<td>" + prueba.caso + "</td><td>" + prueba.texto + "</td><td>" + [...prueba.texto].length + "</td><td>" + estimado + "</td><td>" + prueba.referencia + "</td><td>" + (prueba.referencia - estimado) + "</td>"
+        tabla.appendChild(fila)
+    }
+    const control = costoPorLlamada(modelos[0], 800, 300) * 1000
+    document.getElementById("control").textContent = dolares(control)
+}
+
+document.getElementById("botonEstimar").addEventListener("click", function () {
+    const texto = document.getElementById("texto").value
+    document.getElementById("resultadoTexto").textContent = [...texto].length + " caracteres · aproximadamente " + estimarTokens(texto) + " tokens"
+})
+
+selectModelo.addEventListener("change", calcular)
+document.getElementById("entrada").addEventListener("input", calcular)
+document.getElementById("salida").addEventListener("input", calcular)
+document.getElementById("volumen").addEventListener("input", calcular)
+
+calcular()
+llenarPruebas()
+</script>
+</body>
+</html>
