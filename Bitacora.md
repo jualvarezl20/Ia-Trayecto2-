@@ -187,4 +187,25 @@ Enlace del chatbot ya publicado: https://asistente-riwi.onrender.com
 
 **Bonus · ¿Quién lee mis prompts?** Luego de leer la documentación y reporte de dragos sobre la privacidad y tratamiento de datos en OpenRouter, se  concluyó: Que porque un producto sea gratis, no significa automáticamente que entrenen con tus datos, pero sigue siendo un riesgo que se toma al aceptar ciertas validaciones del mismo producto. Hay que leer la política de privacidad y tener cuidado con la información que le suministramos.
 
+---
+## funciones y decisiones
 
+**Qué hace el asistente:** responde dudas del módulo usando solo la guía oficial, muestra la fuente de cada respuesta, deja elegir entre tres modelos y manda al estudiante con un coach cuando el tema es delicado o no tiene la respuesta.
+
+**Uso por varios usuarios:**
+- El servidor no guarda las conversaciones. Cada pregunta se responde aparte y nadie puede ver lo que preguntó otra persona.
+- Cada usuario, identificado por su IP, puede hacer máximo 20 preguntas al día (`superaLimite()` en `reglas.js`). Así nadie se gasta solo el límite gratis de Groq, que es compartido por todos.
+- La API key solo está en el servidor, nunca en la página, así que ningún usuario la puede ver.
+
+**Aviso de que se está usando IA:**
+- Arriba del chat siempre está el aviso: "Soy una IA y puedo equivocarme…".
+- Antes de la primera pregunta sale el consentimiento, que explica qué pasa con los datos, y hay que aceptarlo para seguir.
+- Debajo de cada respuesta aparece "Respuesta generada con IA a partir de…" con la fuente y el modelo que respondió (`aviso()` en `reglas.js`).
+
+**Medidas para que no presente datos inventados como hechos:**
+- El prompt le dice al modelo que solo use la guía oficial y que diga que no sabe si algo no está ahí.
+- El servidor revisa que la respuesta cite una fuente real de la guía. Si no la cita, no se muestra y sale el mensaje honesto de que no tiene esa información.
+- Los temas de salud, notas, permisos y dinero no pasan por la IA: `requiereHumano()` los detecta y los manda al coach.
+- Con la prueba de modelos vimos que una respuesta segura también puede estar mal (los GPT-OSS inventaron cifras), por eso elegimos Qwen y siempre se muestra la fuente para poder comprobarla.
+
+**Sobre OpenRouter y Lovable:** el coach aprobó usar Groq en lugar de OpenRouter. El asistente está conectado a Groq con el modelo Qwen 3.8 27B, que fue el que ganó en la matriz, y el modelo que responde se ve debajo de cada respuesta.
